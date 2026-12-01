@@ -128,6 +128,70 @@ def camera_basis(view_direction, up=(0.0, 0.0, 1.0)):
     return right, up_axis, forward
 
 
+def _pixel_grid(size, margin=1.0):
+    """Normalized image-plane coordinates ``(a, b)`` of every pixel center.
+
+    ``a`` (shape ``(1, W)``) grows to the right and ``b`` (shape ``(H, 1)``)
+    grows upward; the apparent disk is the unit circle ``a**2 + b**2 <= 1``.
+    Also returns the disk radius in pixels.
+    """
+    if isinstance(size, int):
+        h = w = size
+    else:
+        h, w = size
+    radius = 0.5 * min(h, w) / margin
+
+    cy, cx = (h - 1) / 2.0, (w - 1) / 2.0
+    ys = np.arange(h, dtype=np.float64)[:, None]
+    xs = np.arange(w, dtype=np.float64)[None, :]
+
+    # Image-y points down, so flip the sign for the upward coordinate.
+    a = (xs - cx) / radius
+    b = -(ys - cy) / radius
+    return a, b, radius
+
+
+def _orthographic_points(u, v, right, up, forward):
+    """Sphere points + disk mask for image-plane coordinates ``(u, v)``."""
+    r2 = u * u + v * v
+    mask = r2 <= 1.0
+    z = np.sqrt(np.clip(1.0 - r2, 0.0, 1.0))  # depth toward camera
+
+    # Point on near hemisphere: P = u*right + v*up - z*forward.
+    points = (
+        u[..., None] * right
+        + v[..., None] * up
+        - z[..., None] * forward
+    )
+    return points, mask
+
+
+def _perspective_points(a, b, right, up, forward, d):
+    """Sphere points + disk mask for a camera at ``-d * forward``."""
+    # Tangent half-angle theta = arcsin(1/d); k = tan(theta) so that a=1
+    # (the frame edge before `margin`) maps exactly to the tangent ray.
+    k = 1.0 / np.sqrt(d * d - 1.0)
+
+    # Ray direction per pixel: normalize(forward + a*k*right + b*k*up).
+    dirs = (
+        forward
+        + (a * k)[..., None] * right
+        + (b * k)[..., None] * up
+    )
+    dirs /= np.linalg.norm(dirs, axis=-1, keepdims=True)
+
+    # Ray-sphere intersection for |C + t*D| = 1 with |C| = d and |D| = 1:
+    #   t**2 + 2 (C·D) t + (d**2 - 1) = 0.
+    C = -d * forward
+    CdotD = dirs @ C                         # (H, W)
+    disc = CdotD * CdotD - (d * d - 1.0)
+    mask = disc >= 0.0
+    t = -CdotD - np.sqrt(np.clip(disc, 0.0, None))   # near root, t >= 0
+
+    points = C + t[..., None] * dirs
+    return points, mask
+
+
 def orthographic_rays(size, right, up, forward, margin=1.0):
     """Return (points_on_sphere, mask) for an orthographic view.
 
@@ -156,30 +220,8 @@ def orthographic_rays(size, right, up, forward, margin=1.0):
         >>> bool(np.isnan(points[0, 0, 0]))
         True
     """
-    if isinstance(size, int):
-        h = w = size
-    else:
-        h, w = size
-    radius = 0.5 * min(h, w) / margin
-
-    cy, cx = (h - 1) / 2.0, (w - 1) / 2.0
-    ys = np.arange(h, dtype=np.float64)[:, None]
-    xs = np.arange(w, dtype=np.float64)[None, :]
-
-    # Normalized image-plane coordinates: u right, v up, image-y points down.
-    u = (xs - cx) / radius
-    v = -(ys - cy) / radius
-
-    r2 = u * u + v * v
-    mask = r2 <= 1.0
-    z = np.sqrt(np.clip(1.0 - r2, 0.0, 1.0))  # depth toward camera
-
-    # Point on near hemisphere: P = u*right + v*up - z*forward.
-    points = (
-        u[..., None] * right
-        + v[..., None] * up
-        - z[..., None] * forward
-    )
+    u, v, _ = _pixel_grid(size, margin)
+    points, mask = _orthographic_points(u, v, right, up, forward)
     points = np.where(mask[..., None], points, np.nan)
     return points, mask
 
@@ -231,45 +273,12 @@ def perspective_rays(size, right, up, forward, distance, margin=1.0):
             f"distance must be > 1 planet radius (camera outside the "
             f"sphere); got {d!r}."
         )
-    if isinstance(size, int):
-        h = w = size
-    else:
-        h, w = size
-
     forward = _normalize(forward)
     right = _normalize(right)
     up = _normalize(up)
 
-    radius = 0.5 * min(h, w) / margin
-    cy, cx = (h - 1) / 2.0, (w - 1) / 2.0
-    ys = np.arange(h, dtype=np.float64)[:, None]
-    xs = np.arange(w, dtype=np.float64)[None, :]
-
-    # Normalized image-plane coordinates: a right, b up, image-y down.
-    a = (xs - cx) / radius
-    b = -(ys - cy) / radius
-
-    # Tangent half-angle theta = arcsin(1/d); k = tan(theta) so that a=1
-    # (the frame edge before `margin`) maps exactly to the tangent ray.
-    k = 1.0 / np.sqrt(d * d - 1.0)
-
-    # Ray direction per pixel: normalize(forward + a*k*right + b*k*up).
-    dirs = (
-        forward
-        + (a * k)[..., None] * right
-        + (b * k)[..., None] * up
-    )
-    dirs /= np.linalg.norm(dirs, axis=-1, keepdims=True)
-
-    # Ray-sphere intersection for |C + t*D| = 1 with |C| = d and |D| = 1:
-    #   t**2 + 2 (C·D) t + (d**2 - 1) = 0.
-    C = -d * forward
-    CdotD = dirs @ C                         # (H, W)
-    disc = CdotD * CdotD - (d * d - 1.0)
-    mask = disc >= 0.0
-    t = -CdotD - np.sqrt(np.clip(disc, 0.0, None))   # near root, t >= 0
-
-    points = C + t[..., None] * dirs
+    a, b, _ = _pixel_grid(size, margin)
+    points, mask = _perspective_points(a, b, right, up, forward, d)
     points = np.where(mask[..., None], points, np.nan)
     return points, mask
 

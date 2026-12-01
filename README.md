@@ -180,6 +180,64 @@ Built by [`examples/perspective.py`](examples/perspective.py)
 (`python examples/perspective.py --body Earth`).
 
 
+## Shading options
+
+A texture cropped to a circle reads as a flat sticker; what makes a disk
+look like a sphere is brightness that varies with the surface normal.
+Beyond the default Lambert term, `render_disk` takes four opt-in,
+keyword-only controls. All default to off, so existing renders are
+unchanged.
+
+```python
+from implanet import render_disk
+
+# Earth: linear-light shading, soft limb, blue atmosphere
+render_disk("Earth", "yz", sun_direction=(1, 1, 0.45), ambient=0.02,
+            margin=1.12,                      # leave room for the halo
+            linear_light=True, antialias=True,
+            atmosphere="#7fb2ff", atmosphere_strength=0.7)
+
+# Moon: the photometric law for dark airless regolith
+render_disk("Moon", "yz", sun_direction=(1, 1.6, 0.2), ambient=0.02,
+            linear_light=True, antialias=True, shading="lommel-seeliger")
+```
+
+| Argument | What it does |
+|---|---|
+| `shading` | Photometric law applied when `sun_direction` is set. With μ₀ = cos(incidence) and μ = cos(emission): `"lambert"` (default) = μ₀; `"minnaert"` = μ₀ᵏ μᵏ⁻¹ with `k = minnaert_k` (`k = 1` is Lambert, `k = 0.5` is a uniformly bright disk at zero phase — a knob for limb darkening); `"lommel-seeliger"` = 2μ₀ / (μ₀ + μ), the standard law for the Moon and Mercury (no limb darkening at full phase, crisp terminator). |
+| `linear_light` | Decode the texture from sRGB to linear light, shade, re-encode. Multiplying encoded values directly (the default, legacy behaviour) makes the falloff toward the terminator too dark and muddy. `ambient` becomes a linear-light fraction — 0.15 displays at ~43 % brightness, so use 0.01–0.03. |
+| `antialias` | Blend the disk edge by fractional pixel coverage instead of a hard in/out mask. |
+| `atmosphere` | Colour (RGB tuple or matplotlib string) of a **decorative** atmosphere layer: a rim glow that strengthens toward the limb plus an exponentially fading halo just outside it, both following the day side. `atmosphere_strength` (peak opacity, default 0.6) and `atmosphere_height` (halo e-folding height in planet radii, default 0.03) tune it. |
+
+<p align="center">
+<img src="figures/shading/shading_compare.png" alt="Flat texture vs v0.3 Lambert vs the new shading options for Jupiter, Earth and the Moon" width="85%">
+</p>
+
+Left to right: no sun, the default Lambert, and the new options (the
+third column uses Lambert for Jupiter, the atmosphere layer for Earth and
+Lommel–Seeliger for the Moon). Built by
+[`examples/shading.py`](examples/shading.py).
+
+`antialias` changes only the outermost ring of pixels, so it is hard to
+see at full size — it matters for small renders, bright limbs (no sun, or
+Lommel–Seeliger) and transparent disks composited onto light
+backgrounds. A 40 × 40 px crop of the limb, one block per pixel:
+
+<p align="center">
+<img src="figures/shading/aa_zoom.png" alt="Zoomed limb with and without antialiasing" width="85%">
+</p>
+
+Things to know:
+
+- `"minnaert"` and `"lommel-seeliger"` can exceed 1 near a sunlit limb;
+  the result is clipped at white.
+- The atmosphere layer is not a radiative-transfer model, and its halo
+  height is approximate under perspective (`distance`).
+- `plot_disk` forwards these through `render_kwargs={...}`. Its default
+  black limb line sits on top of the soft edge and halo — pass
+  `show_limb=False` and a larger `margin` to see them.
+
+
 ## Examples
 
 A small curated showcase of `implanet` output. Each figure is
@@ -465,7 +523,7 @@ at the texture's left/right seam; clamping prevents bogus reads above
 the north pole / below the south. Code: `_sample_bilinear()` in
 `render.py`.
 
-### 5.  Optional Lambertian shading
+### 5.  Optional shading
 
 If `sun_direction` *s* (a unit vector, planet → Sun) is given, the
 local surface normal on a unit sphere is just P itself, so the cosine
@@ -481,6 +539,12 @@ with `ambient ∈ [0, 1]` setting the floor on the night side. Setting
 `ambient = 1.0` disables shading (used for the Sun and for SAR mosaics
 like Venus, whose pixel values already encode reflectance).
 
+That is the default Lambert law. `shading="minnaert"` and
+`shading="lommel-seeliger"` replace `cos i` with a law that also depends
+on the emission angle (μ = P · direction-to-camera), and
+`linear_light=True` performs the multiplication on sRGB-decoded values
+and re-encodes afterwards — see [Shading options](#shading-options).
+
 ### 6.  Compositing
 
 Off-disk pixels are made fully transparent by default — the output is
@@ -489,6 +553,13 @@ inside, regardless of the input texture's channel count. Pass an
 explicit `background` (RGB tuple or matplotlib colour string) to opt
 back into an opaque fill, in which case the output keeps the input's
 channel layout. The array is clipped to [0, 255] and cast to `uint8`.
+
+With `antialias=True` the in/out mask becomes a fractional coverage
+`clip((1 − r) · R_px + 0.5, 0, 1)` (r = image-plane radius, R_px = disk
+radius in pixels), and with `atmosphere` set the halo is composited
+between the disk and the background. For both, off-disk pixels are
+pulled back onto the limb before sampling so the edge takes the colour
+of the nearest limb point.
 
 ### Cost
 
@@ -522,6 +593,14 @@ image = render_disk(
                                    #   nearer camera sees a smaller visible cap
                                    #   with more foreshortening. Silhouette-
                                    #   normalized, so extent/margin are unchanged.
+    # ── keyword-only shading options (all off by default) ──
+    shading="lambert",             # "lambert" | "minnaert" | "lommel-seeliger"
+    minnaert_k=0.7,                # exponent for shading="minnaert"
+    linear_light=False,            # True → shade in linear light (sRGB-correct)
+    antialias=False,               # True → coverage-blended limb
+    atmosphere=None,               # colour → rim glow + off-disk halo
+    atmosphere_strength=0.6,       # peak opacity at the limb, [0, 1]
+    atmosphere_height=0.03,        # halo e-folding height, planet radii
 )
 # image: uint8 ndarray (H, W) or (H, W, C); row 0 = top.
 # Default output is RGBA (C=4) so the corners are transparent.
@@ -579,6 +658,8 @@ fig, ax = plot_disk(
     show_graticule=True, graticule_step_deg=30,
     show_limb=True, show_terminator=True, show_subobserver=False,
     # *_kwargs dicts customise each overlay's matplotlib style.
+    render_kwargs=None,            # dict forwarded to render_disk: shading,
+                                   #   linear_light, antialias, atmosphere, …
 )
 # Composes render_disk + the overlay drawers (limb, graticule,
 # terminator if sun_direction is given, sub-observer cross) into a
@@ -940,6 +1021,10 @@ python examples/earth_dayside.py
 
 # Three quick views: front / side / pole-down
 python examples/demo.py
+
+# Shading options: flat vs Lambert vs linear light / AA / atmosphere /
+# Lommel-Seeliger, plus a zoomed antialias comparison
+python examples/shading.py            # → figures/shading/*.png
 ```
 
 All examples write into `examples/<some-output-dir>/` which is
@@ -1032,7 +1117,7 @@ mission/instrument **and** the texture provider in figure captions.
 
 ```bash
 pip install -e .[test]
-pytest tests/                       # 49 tests, ~1 s
+pytest tests/                       # 86 tests, ~1 s
 ```
 
 `tests/test_render.py` covers basis orthonormality, disk geometry,
