@@ -49,6 +49,7 @@ def plot_disk(
     margin: float = 1.05,
     lon0: float = -np.pi,
     background=None,
+    distance: Optional[float] = None,
     *,
     ax=None,
     show_graticule: bool = True,
@@ -61,6 +62,7 @@ def plot_disk(
     show_subobserver: bool = False,
     subobserver_kwargs: Optional[dict] = None,
     style_axes: Optional[bool] = None,
+    render_kwargs: Optional[dict] = None,
 ):
     """Render a planet disk into a matplotlib axes, with optional overlays.
 
@@ -95,6 +97,12 @@ def plot_disk(
         is a free 3-vector.
     ambient, size, lon0, background
         Passed through to :func:`render_disk`.
+    distance : float or None
+        Camera distance from the planet center, in planet radii. ``None``
+        (default) renders orthographically (camera at infinity); a finite
+        value > 1 switches to a perspective view and is threaded through
+        to the raster *and* the graticule / terminator overlays so they
+        stay registered. See :func:`render_disk` for the framing details.
     margin : float
         Half-width of the data extent — the disk lives in
         ``[-1, +1]`` planet radii and ``margin > 1`` leaves a cushion
@@ -118,6 +126,10 @@ def plot_disk(
         caller passed their own". Set ``True`` / ``False`` to force.
         When ``False``, only the disk image and the overlays are drawn;
         every other axes property is left exactly as you configured it.
+    render_kwargs : dict or None
+        Extra keyword arguments forwarded to :func:`render_disk` — the
+        shading options ``shading``, ``minnaert_k``, ``linear_light``,
+        ``antialias`` and ``atmosphere*``.
 
     Examples
     --------
@@ -163,6 +175,8 @@ def plot_disk(
         sun_direction=sun_direction,
         ambient=ambient,
         background=background,
+        distance=distance,
+        **(render_kwargs or {}),
     )
 
     if ax is None:
@@ -195,7 +209,8 @@ def plot_disk(
         gk.update(graticule_kwargs or {})
         g = graticule_segments(view_direction, up=up,
                                lat_step_deg=graticule_step_deg,
-                               lon_step_deg=graticule_step_deg)
+                               lon_step_deg=graticule_step_deg,
+                               distance=distance)
         for key in ("parallels", "meridians"):
             xs, ys = g[key]
             for x, y in zip(xs, ys):
@@ -210,7 +225,8 @@ def plot_disk(
     if show_terminator and sun_direction is not None:
         tk = {"color": "white", "lw": 1.2, "ls": "--", "zorder": 4}
         tk.update(terminator_kwargs or {})
-        xs, ys = disk_terminator(view_direction, sun_direction, up=up)
+        xs, ys = disk_terminator(view_direction, sun_direction, up=up,
+                                 distance=distance)
         for x, y in zip(xs, ys):
             ax.plot(x, y, **tk)
 

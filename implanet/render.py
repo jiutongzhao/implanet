@@ -10,8 +10,12 @@ import numpy as np
 from PIL import Image
 
 from implanet.projection import (
+    _orthographic_points,
+    _perspective_points,
+    _pixel_grid,
     camera_basis,
     orthographic_rays,
+    perspective_rays,
     resolve_view,
     sphere_to_uv,
 )
@@ -86,6 +90,30 @@ def _to_rgb_uint8(color) -> tuple:
     return tuple(color)
 
 
+_SHADING_MODELS = ("lambert", "minnaert", "lommel-seeliger")
+
+# Twilight wrap for the atmosphere layer: scattered light reaches this far
+# (in cos-incidence units) past the geometric terminator.
+_ATMOSPHERE_TWILIGHT = 0.2
+# Exponent of the on-disk rim term ``(1 - mu)**p``; larger hugs the limb.
+_ATMOSPHERE_RIM_POWER = 3.0
+
+
+def _srgb_to_linear(c: np.ndarray) -> np.ndarray:
+    """sRGB-encoded values on a 0-255 scale -> linear light, same scale."""
+    x = np.clip(c / 255.0, 0.0, None)
+    lin = np.where(x <= 0.04045, x / 12.92, ((x + 0.055) / 1.055) ** 2.4)
+    return lin * 255.0
+
+
+def _linear_to_srgb(c: np.ndarray) -> np.ndarray:
+    """Linear light on a 0-255 scale -> sRGB-encoded values, same scale."""
+    x = np.clip(c / 255.0, 0.0, None)
+    enc = np.where(x <= 0.0031308, 12.92 * x,
+                   1.055 * x ** (1.0 / 2.4) - 0.055)
+    return enc * 255.0
+
+
 def _as_texture_array(texture: ArrayLike) -> np.ndarray:
     # Resolve str → path / body-name, leaving ndarray / PIL.Image alone.
     texture = _open_texture(texture)
@@ -144,6 +172,15 @@ def render_disk(
     sun_direction: Vec3 | None = None,
     ambient: float = 0.15,
     background: Sequence[int] | str | None = None,
+    distance: float | None = None,
+    *,
+    shading: str = "lambert",
+    minnaert_k: float = 0.7,
+    linear_light: bool = False,
+    antialias: bool = False,
+    atmosphere: Sequence[int] | str | None = None,
+    atmosphere_strength: float = 0.6,
+    atmosphere_height: float = 0.03,
 ):
     """Render an equirectangular planet map as viewed from `view_direction`.
 
@@ -198,6 +235,53 @@ def render_disk(
         ``(r, g, b)`` triple in [0, 255] or any matplotlib color
         string (``"white"``, ``"#1f77b4"``, ``"0.25"``) for an opaque
         fill.
+    distance : float or None
+        Camera distance from the planet center, in planet radii. The
+        default ``None`` renders an orthographic view (camera at
+        infinity), exactly as before. A finite value > 1 switches to a
+        perspective projection: the camera sits `distance` radii out and
+        a nearer camera sees a smaller visible cap with stronger
+        foreshortening toward the limb. Framing is silhouette-normalized,
+        so the apparent disk still fills ``[-1, +1]`` and `margin`,
+        `extent`, and the overlay coordinates keep their meaning. Must be
+        > 1 (the camera must sit outside the sphere).
+    shading : {"lambert", "minnaert", "lommel-seeliger"}
+        Photometric model used when `sun_direction` is set. With
+        ``mu0 = cos(incidence)`` and ``mu = cos(emission)``:
+
+        * ``"lambert"`` (default) — ``mu0``. Independent of the viewer.
+        * ``"minnaert"`` — ``mu0**k * mu**(k - 1)`` with ``k = minnaert_k``.
+          ``k = 1`` is Lambert; ``k = 0.5`` gives a uniformly bright disk
+          at zero phase. Use it to tune limb darkening per body.
+        * ``"lommel-seeliger"`` — ``2 * mu0 / (mu0 + mu)``, the standard
+          law for dark airless regolith (Moon, Mercury): no limb
+          darkening at full phase.
+
+        All three equal 1 at the sub-solar point seen at zero phase. The
+        last two can exceed 1 near a sunlit limb; the result is clipped
+        at white.
+    minnaert_k : float
+        Minnaert exponent, used only by ``shading="minnaert"``.
+    linear_light : bool
+        If True, decode the texture from sRGB to linear light before
+        shading and re-encode afterwards, which is the physically correct
+        place to multiply by an illumination factor. The default False
+        multiplies the encoded values directly (legacy behaviour). Note
+        that `ambient` is then a linear-light fraction: 0.15 displays at
+        about 43 % brightness, so pick a smaller value (0.01-0.03).
+    antialias : bool
+        If True, the disk edge is blended by fractional pixel coverage
+        instead of a hard in/out mask.
+    atmosphere : None, 3-tuple of uint8, or color string
+        Colour of an optional atmosphere layer (decorative, not a
+        radiative-transfer model). Adds a rim glow that strengthens
+        toward the limb on the disk and an exponentially fading halo just
+        outside it; both follow the day side when `sun_direction` is set.
+        Leave room for the halo with a larger `margin`.
+    atmosphere_strength : float
+        Peak opacity of the atmosphere layer at the limb, in [0, 1].
+    atmosphere_height : float
+        E-folding height of the off-disk halo, in planet radii.
 
     Examples
     --------
@@ -232,15 +316,78 @@ def render_disk(
     tex = _as_texture_array(texture)
     tex_f = tex.astype(np.float64)
 
+    if shading not in _SHADING_MODELS:
+        raise ValueError(
+            f"Unknown shading model {shading!r}. Known models: "
+            + ", ".join(_SHADING_MODELS)
+        )
+
     view_direction, up = resolve_view(view_direction, up)
     right, up_axis, forward = camera_basis(view_direction, up)
-    points, mask = orthographic_rays(size, right, up_axis, forward, margin=margin)
+
+    # The apparent disk is the unit circle in the image plane for both
+    # projections. `coverage` is the fraction of each pixel inside it
+    # (None = legacy hard mask); `r` is the image-plane radius.
+    coverage = None
+    if not antialias and atmosphere is None:
+        if distance is None:
+            points, mask = orthographic_rays(size, right, up_axis, forward,
+                                             margin=margin)
+        else:
+            points, mask = perspective_rays(size, right, up_axis, forward,
+                                            distance, margin=margin)
+        safe_points = np.where(np.isnan(points), 0.0, points)
+    else:
+        if distance is not None and float(distance) <= 1.0:
+            raise ValueError(
+                f"distance must be > 1 planet radius (camera outside the "
+                f"sphere); got {float(distance)!r}."
+            )
+        a, b, radius_px = _pixel_grid(size, margin)
+        r = np.sqrt(a * a + b * b)
+        # Pull off-disk pixels back onto the limb so edge pixels and the
+        # halo sample the nearest limb point instead of garbage.
+        pull = np.minimum(1.0, (1.0 - 1e-9) / np.maximum(r, 1e-12))
+        if distance is None:
+            safe_points, _ = _orthographic_points(a * pull, b * pull,
+                                                  right, up_axis, forward)
+        else:
+            safe_points, _ = _perspective_points(a * pull, b * pull,
+                                                 right, up_axis, forward,
+                                                 float(distance))
+        if antialias:
+            coverage = np.clip((1.0 - r) * radius_px + 0.5, 0.0, 1.0)
+        else:
+            coverage = (r <= 1.0).astype(np.float64)
+        mask = coverage > 0.0
 
     # Sample texture at every pixel (mask is applied at the end).
-    safe_points = np.where(np.isnan(points), 0.0, points)
     u, v = sphere_to_uv(safe_points, lon0=lon0)
     sampled = _sample_bilinear(tex_f, u, v)  # (H, W, C)
 
+    # Colour channels only — never touch alpha (LA = 2ch and RGBA = 4ch
+    # carry it as the last channel), or the night side of an RGBA texture
+    # would go semi-transparent.
+    nc = sampled.shape[-1]
+    ncol = nc - 1 if nc in (2, 4) else nc
+    if linear_light:
+        sampled[..., :ncol] = _srgb_to_linear(sampled[..., :ncol])
+
+    # cos(emission): surface normal (== the point) against the direction
+    # back to the camera. Only the non-Lambert laws and the atmosphere
+    # depend on the viewer.
+    mu = None
+    if atmosphere is not None or (sun_direction is not None
+                                  and shading != "lambert"):
+        if distance is None:
+            mu = -(safe_points @ forward)
+        else:
+            to_cam = -float(distance) * forward - safe_points
+            to_cam /= np.linalg.norm(to_cam, axis=-1, keepdims=True)
+            mu = np.einsum("...i,...i->...", safe_points, to_cam)
+        mu = np.clip(mu, 0.0, 1.0)
+
+    sun = None
     if sun_direction is not None:
         sun = np.asarray(sun_direction, dtype=np.float64)
         sun_norm = np.linalg.norm(sun)
@@ -249,14 +396,46 @@ def render_disk(
         sun = sun / sun_norm
         # Surface normal at a point on the unit sphere equals the point itself.
         cos_i = np.clip(np.einsum("...i,i->...", safe_points, sun), 0.0, 1.0)
-        shade = ambient + (1.0 - ambient) * cos_i
-        # Shade colour only — never the alpha channel, or the night side of
-        # an RGBA texture would go semi-transparent (LA = 2ch, RGBA = 4ch
-        # carry alpha as the last channel).
-        if sampled.shape[-1] in (2, 4):
-            sampled[..., :-1] *= shade[..., None]
+        if shading == "lambert":
+            light = cos_i
+        elif shading == "minnaert":
+            k = float(minnaert_k)
+            # Floor mu so k < 1 stays finite on the limb itself.
+            light = cos_i ** k * np.maximum(mu, 1e-3) ** (k - 1.0)
+        else:  # lommel-seeliger
+            denom = cos_i + mu
+            light = np.divide(2.0 * cos_i, denom,
+                              out=np.zeros_like(cos_i), where=denom > 0.0)
+        shade = ambient + (1.0 - ambient) * light
+        sampled[..., :ncol] *= shade[..., None]
+
+    # Atmosphere: rim glow on the disk + halo opacity outside it.
+    atm_col = None
+    halo = None
+    if atmosphere is not None:
+        atm_rgb = np.asarray(_to_rgb_uint8(atmosphere), dtype=np.float64)[:3]
+        if linear_light:
+            atm_rgb = _srgb_to_linear(atm_rgb)
+        if ncol == 3:
+            atm_col = atm_rgb
+        elif ncol == 1:
+            atm_col = np.array([atm_rgb.mean()])
         else:
-            sampled = sampled * shade[..., None]
+            raise ValueError(
+                "`atmosphere` needs an L, LA, RGB or RGBA texture."
+            )
+        strength = float(np.clip(atmosphere_strength, 0.0, 1.0))
+        if sun is None:
+            lit = 1.0
+        else:
+            wrap = np.einsum("...i,i->...", safe_points, sun)
+            wrap = np.clip((wrap + _ATMOSPHERE_TWILIGHT)
+                           / (1.0 + _ATMOSPHERE_TWILIGHT), 0.0, 1.0)
+            lit = ambient + (1.0 - ambient) * wrap
+        glow = strength * lit * (1.0 - mu) ** _ATMOSPHERE_RIM_POWER
+        sampled[..., :ncol] += (atm_col - sampled[..., :ncol]) * glow[..., None]
+        halo = strength * lit * np.exp(
+            -np.clip(r - 1.0, 0.0, None) / float(atmosphere_height))
 
     transparent = background is None or (
         isinstance(background, str)
@@ -280,12 +459,31 @@ def render_disk(
         else:  # RGBA (or more)
             rgb = sampled[..., :3]
             tex_alpha = sampled[..., 3:4]
-        alpha = np.where(mask[..., None], tex_alpha, 0.0)
+        if coverage is None:
+            alpha = np.where(mask[..., None], tex_alpha, 0.0)
+        else:
+            # Straight-alpha "disk over halo": weights are the two
+            # layers' contributions to the pixel's opacity (0-255).
+            alpha = coverage[..., None] * tex_alpha
+            if halo is not None:
+                w_halo = ((1.0 - coverage) * halo * 255.0)[..., None]
+                total = alpha + w_halo
+                atm3 = np.broadcast_to(atm_col, (3,))
+                # Round the blend: (c * w) / w lands a hair under c in
+                # floats, and the final uint8 cast truncates.
+                rgb = np.where(
+                    w_halo > 0.0,
+                    np.round((rgb * alpha + atm3 * w_halo)
+                             / np.maximum(total, 1e-12), 6),
+                    rgb,
+                )
+                alpha = total
+        if linear_light:
+            rgb = np.rint(_linear_to_srgb(rgb))
         out = np.concatenate([rgb, alpha], axis=-1)
         out = np.clip(out, 0.0, 255.0).astype(np.uint8)
         return out
 
-    out = np.empty_like(sampled)
     bg = np.asarray(_to_rgb_uint8(background), dtype=np.float64)
     if sampled.shape[-1] == 1:
         bg = np.array([bg.mean()])
@@ -293,9 +491,22 @@ def render_disk(
         bg = np.concatenate([bg[:3], [0.0]])  # transparent background
     elif sampled.shape[-1] != 3:
         bg = np.zeros(sampled.shape[-1])
+    if linear_light:
+        bg[:ncol] = _srgb_to_linear(bg[:ncol])
 
-    out[...] = bg
-    out = np.where(mask[..., None], sampled, out)
+    if coverage is None:
+        out = np.where(mask[..., None], sampled, bg)
+    else:
+        bg_img = bg
+        if halo is not None:
+            bg_img = np.broadcast_to(bg, sampled.shape).copy()
+            bg_img[..., :ncol] += (atm_col - bg_img[..., :ncol]) * halo[..., None]
+            if nc in (2, 4):
+                bg_img[..., -1] = np.maximum(bg_img[..., -1], halo * 255.0)
+        cov = coverage[..., None]
+        out = sampled * cov + bg_img * (1.0 - cov)
+    if linear_light:
+        out[..., :ncol] = np.rint(_linear_to_srgb(out[..., :ncol]))
     out = np.clip(out, 0.0, 255.0).astype(np.uint8)
 
     if out.shape[-1] == 1:
@@ -312,6 +523,7 @@ def render_info(
     lon0: float = -np.pi,
     sun_direction: Vec3 | None = None,
     ambient: float = 0.15,
+    distance: float | None = None,
 ) -> dict:
     """Describe the texture + camera state behind a `render_disk` call.
 
@@ -399,6 +611,8 @@ def render_info(
         up=tuple(float(c) for c in up),
         sub_observer_lat_deg=float(sub_obs_lat),
         sub_observer_lon_deg=float(sub_obs_lon),
+        distance=(None if distance is None else float(distance)),
+        projection=("orthographic" if distance is None else "perspective"),
     )
 
     # --- sun geometry -----------------------------------------------------
@@ -428,6 +642,8 @@ def render_info(
     elif tex_info["filename"]:
         bits.append(tex_info["filename"])
     bits.append(_format_latlon("sub-obs", sub_obs_lat, sub_obs_lon))
+    if distance is not None:
+        bits.append(f"dist {float(distance):.3g} R")
     if sun_info is not None:
         sd = sun_info["sun_direction"]
         bits.append(f"sun ({sd[0]:.2f}, {sd[1]:.2f}, {sd[2]:.2f})")

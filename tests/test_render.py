@@ -8,7 +8,7 @@ from implanet import (
     camera_basis, sphere_to_uv,
     disk_terminator, flatmap_terminator,
 )
-from implanet.projection import orthographic_rays
+from implanet.projection import orthographic_rays, perspective_rays
 
 
 def test_camera_basis_orthonormal():
@@ -567,3 +567,221 @@ def test_render_coerces_palette_image(tmp_path):
     # into an opaque background. Either way, not the 1-channel palette.
     assert img.ndim == 3 and img.shape[-1] in (3, 4)
     assert int(img.max()) > 100                   # real colour values
+
+
+# --- perspective / camera-distance projection ---------------------------
+
+def test_perspective_rays_points_on_unit_sphere():
+    r, u, f = camera_basis((-1, 0, 0))
+    pts, mask = perspective_rays(96, r, u, f, distance=3.0, margin=1.0)
+    norms = np.linalg.norm(pts[mask], axis=-1)
+    np.testing.assert_allclose(norms, 1.0, atol=1e-12)
+
+
+def test_perspective_center_pixel_is_subobserver():
+    # The center ray hits P = -forward regardless of distance.
+    r, u, f = camera_basis((-1, 0, 0))
+    pts, _ = perspective_rays(101, r, u, f, distance=2.5, margin=1.0)
+    np.testing.assert_allclose(pts[50, 50], [1.0, 0.0, 0.0], atol=1e-9)
+
+
+def test_perspective_silhouette_fills_frame_like_ortho():
+    # Silhouette-normalized framing → same disk fill fraction (~pi/4) as
+    # the orthographic view, independent of distance.
+    r, u, f = camera_basis((-1, 0, 0))
+    _, mask_near = perspective_rays(1024, r, u, f, distance=1.5, margin=1.0)
+    _, mask_far = perspective_rays(1024, r, u, f, distance=20.0, margin=1.0)
+    assert abs(mask_near.mean() - np.pi / 4) < 5e-3
+    assert abs(mask_far.mean() - np.pi / 4) < 5e-3
+
+
+def test_perspective_visible_cap_shrinks_with_distance():
+    # The visible cap's angular radius from the sub-observer point is
+    # arccos(1/d): nearer camera → smaller cap. Measure via the most
+    # limb-ward visible point, P·(-forward) ≈ 1/d.
+    r, u, f = camera_basis((-1, 0, 0))
+    for d in (1.5, 3.0, 10.0):
+        pts, mask = perspective_rays(512, r, u, f, distance=d, margin=1.0)
+        along = pts[mask] @ (-f)                 # cos(angle from sub-obs)
+        assert abs(along.min() - 1.0 / d) < 5e-3
+
+
+def test_perspective_recovers_orthographic_at_large_distance():
+    r, u, f = camera_basis((-1, 0, 0))
+    pts_o, mask_o = orthographic_rays(128, r, u, f, margin=1.0)
+    pts_p, mask_p = perspective_rays(128, r, u, f, distance=1e5, margin=1.0)
+    assert np.array_equal(mask_o, mask_p)
+    np.testing.assert_allclose(pts_p[mask_p], pts_o[mask_o], atol=1e-3)
+
+
+def test_perspective_rays_rejects_distance_inside_sphere():
+    r, u, f = camera_basis((-1, 0, 0))
+    for bad in (1.0, 0.5, -2.0):
+        with pytest.raises(ValueError):
+            perspective_rays(16, r, u, f, distance=bad)
+
+
+def test_render_disk_distance_matches_ortho_at_center():
+    # Same sub-observer point → identical center-pixel colour, ortho vs
+    # perspective. Uses a smooth synthetic texture so bilinear sampling
+    # is stable.
+    tex = np.tile(np.linspace(0, 255, 128, dtype=np.uint8), (64, 1))
+    tex = np.stack([tex] * 3, axis=-1)
+    a = render_disk(tex, view_direction=(-1, 0, 0), size=201, margin=1.0)
+    b = render_disk(tex, view_direction=(-1, 0, 0), size=201, margin=1.0,
+                    distance=4.0)
+    np.testing.assert_allclose(a[100, 100, :3], b[100, 100, :3], atol=1)
+
+
+def test_render_disk_distance_validates():
+    tex = np.zeros((16, 32, 3), dtype=np.uint8)
+    with pytest.raises(ValueError):
+        render_disk(tex, view_direction=(-1, 0, 0), distance=1.0)
+
+
+def test_render_info_reports_distance_and_projection():
+    tex = np.zeros((16, 32, 3), dtype=np.uint8)
+    ortho = render_info(tex, view_direction=(-1, 0, 0))
+    persp = render_info(tex, view_direction=(-1, 0, 0), distance=3.0)
+    assert ortho["camera"]["distance"] is None
+    assert ortho["camera"]["projection"] == "orthographic"
+    assert persp["camera"]["distance"] == 3.0
+    assert persp["camera"]["projection"] == "perspective"
+    assert "dist 3 R" in persp["caption"]
+
+
+def test_graticule_perspective_stays_within_limb():
+    # Every projected graticule point sits inside the unit apparent disk.
+    from implanet.overlays import graticule_segments
+    g = graticule_segments((-1, 0, 0), distance=2.0)
+    for key in ("parallels", "meridians"):
+        xs, ys = g[key]
+        for x, y in zip(xs, ys):
+            assert np.all(x * x + y * y <= 1.0 + 1e-6)
+
+
+def test_overlay_project_recovers_orthographic_at_large_distance():
+    from implanet.overlays import _project
+    r, u, f = camera_basis((-1, 0, 0))
+    pts = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1],
+                    [0.5, 0.5, 0.7071]], dtype=np.float64)
+    ortho = _project(pts, r, u, f)
+    persp = _project(pts, r, u, f, distance=1e6)
+    np.testing.assert_allclose(persp[:, :2], ortho[:, :2], atol=1e-4)
+
+
+# ── shading options: photometric laws, linear light, antialias, atmosphere ──
+
+def _gray_texture(value=128):
+    return np.full((64, 128, 3), value, dtype=np.uint8)
+
+
+def test_shading_unknown_model_raises():
+    with pytest.raises(ValueError, match="shading"):
+        render_disk(_gray_texture(), "yz", size=32, shading="phong")
+
+
+def test_minnaert_k1_equals_lambert():
+    kw = dict(view_direction="yz", size=64, sun_direction=(1, 1, 0.3))
+    lambert = render_disk(_gray_texture(), **kw)
+    minnaert = render_disk(_gray_texture(), shading="minnaert",
+                           minnaert_k=1.0, **kw)
+    assert np.array_equal(lambert, minnaert)
+
+
+def test_lommel_seeliger_is_flat_at_zero_phase():
+    # Sun behind the camera: 2*mu0/(mu0+mu) == 1 everywhere on the disk,
+    # while Lambert darkens toward the limb.
+    kw = dict(view_direction="yz", size=64, sun_direction=(1, 0, 0),
+              ambient=0.0)
+    ls = render_disk(_gray_texture(), shading="lommel-seeliger", **kw)
+    lambert = render_disk(_gray_texture(), **kw)
+    disk = ls[..., 3] == 255
+    assert np.all(np.abs(ls[disk][:, :3].astype(int) - 128) <= 1)
+    assert lambert[disk][:, 0].min() < 60
+
+
+def test_lommel_seeliger_perspective_is_flat_at_zero_phase():
+    ls = render_disk(_gray_texture(), "yz", size=64, sun_direction=(1, 0, 0),
+                     ambient=0.0, shading="lommel-seeliger", distance=3.0)
+    disk = ls[..., 3] == 255
+    # mu0 != mu off-axis under perspective, but both vanish together at
+    # the limb, so the disk stays close to uniform.
+    assert ls[disk][:, 0].min() > 100
+
+
+def test_linear_light_is_identity_without_shading():
+    rng = np.random.default_rng(0)
+    tex = rng.integers(0, 256, size=(64, 128, 3), dtype=np.uint8)
+    plain = render_disk(tex, "yz", size=64)
+    linear = render_disk(tex, "yz", size=64, linear_light=True)
+    assert np.abs(plain.astype(int) - linear.astype(int)).max() <= 1
+
+
+def test_linear_light_brightens_midtones():
+    kw = dict(view_direction="yz", size=65, sun_direction=(1, 1, 0),
+              ambient=0.0)
+    srgb = render_disk(_gray_texture(), **kw)
+    linear = render_disk(_gray_texture(), linear_light=True, **kw)
+    # Center pixel sees cos(45 deg): 128 * 0.707 encoded directly vs.
+    # shaded in linear light and re-encoded.
+    assert abs(int(srgb[32, 32, 0]) - 90) <= 1
+    assert linear[32, 32, 0] > srgb[32, 32, 0] + 15
+
+
+def test_antialias_softens_only_the_limb():
+    hard = render_disk(_gray_texture(), "yz", size=128)
+    soft = render_disk(_gray_texture(), "yz", size=128, antialias=True)
+    assert set(np.unique(hard[..., 3])) == {0, 255}
+    partial = (soft[..., 3] > 0) & (soft[..., 3] < 255)
+    assert partial.sum() > 100
+    # Partial pixels all sit within a pixel of the limb...
+    yy, xx = np.nonzero(partial)
+    rad = np.hypot(xx - 63.5, yy - 63.5) / (64 / 1.05)
+    assert np.all(np.abs(rad - 1.0) < 1.5 / (64 / 1.05))
+    # ...and the interior is untouched.
+    inner = soft[..., 3] == 255
+    assert np.array_equal(hard[inner], soft[inner])
+
+
+def test_antialias_opaque_background_blends_edge():
+    soft = render_disk(_gray_texture(200), "yz", size=128, antialias=True,
+                       background="black")
+    assert soft.shape == (128, 128, 3)
+    vals = np.unique(soft[..., 0])
+    assert vals.min() == 0 and vals.max() == 200 and len(vals) > 10
+
+
+def test_atmosphere_adds_halo_outside_disk():
+    kw = dict(view_direction="yz", size=128, margin=1.3)
+    plain = render_disk(_gray_texture(), **kw)
+    atm = render_disk(_gray_texture(), atmosphere=(0, 0, 255),
+                      atmosphere_strength=0.8, atmosphere_height=0.05, **kw)
+    row = 64
+    assert plain[row, 2, 3] == 0
+    # Halo alpha decays monotonically away from the limb, pure atmosphere
+    # colour, and the disk centre (mu ~ 1) is essentially untouched.
+    halo_alpha = atm[row, :14, 3].astype(int)
+    assert halo_alpha[-1] > 100
+    assert np.all(np.diff(halo_alpha) >= 0)
+    assert tuple(atm[row, 10, :3]) == (0, 0, 255)
+    assert np.abs(atm[64, 64].astype(int) - plain[64, 64].astype(int)).max() <= 1
+
+
+def test_atmosphere_follows_the_day_side():
+    atm = render_disk(_gray_texture(), "yz", size=128, margin=1.3,
+                      sun_direction=(0, 1, 0), ambient=0.0,
+                      atmosphere=(0, 0, 255))
+    # "yz" view: +Y (sunward) is image-right.
+    assert atm[64, 114, 3] > 50
+    assert atm[64, 13, 3] == 0
+
+
+def test_plot_disk_forwards_render_kwargs():
+    import matplotlib
+    matplotlib.use("Agg")
+    from implanet import plot_disk
+    fig, ax = plot_disk(_gray_texture(), "yz", size=64,
+                        render_kwargs=dict(antialias=True))
+    alpha = np.asarray(ax.images[0].get_array())[..., 3]
+    assert ((alpha > 0) & (alpha < 255)).any()
