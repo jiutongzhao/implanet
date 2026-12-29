@@ -117,23 +117,28 @@
       "resolution": "8192x4096",
       "asset_url": "https://upload.wikimedia.org/wikipedia/commons/1/1c/Solarsystemscope_texture_8k_venus_surface.jpg",
       "portal_url": "https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_venus_surface.jpg",
-      "filename": "venus_sss_8k.jpg",
+      "filename": "venus_sss_8k_north_up.jpg",
       "size_bytes_estimated": 12523129,
       "provenance": "Wikimedia Commons / Solar System Scope (INOVE s.r.o.)",
       "license": "CC BY 4.0 (texture); underlying Magellan imagery is public domain (NASA/JPL)",
       "citation": "Solar System Scope (CC BY 4.0). Underlying data: NASA Magellan Project; USGS Astrogeology.",
-      "variant": "sss_surface"
+      "variant": "sss_surface",
+      "normalize": {
+        "source_filename": "venus_sss_8k.jpg",
+        "rotate_180": true
+      },
+      "note": "Source map is turned by 180° (south up); implanet turns it back."
     },
     {
       "body": "Earth",
       "agency": "NASA",
       "mission": "MODIS / Blue Marble Next Generation",
       "instrument": "MODIS (Terra/Aqua)",
-      "description": "Cloud-free monthly composite, August 2004, with topography and bathymetry",
+      "description": "Cloud-free monthly composite, December 2004, with topography and bathymetry",
       "format": "JPEG",
       "resolution": "5400x2700",
-      "asset_url": "https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73909/world.topo.bathy.200412.3x5400x2700.jpg",
-      "portal_url": "https://visibleearth.nasa.gov/collection/1484/blue-marble",
+      "asset_url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/december/world.topo.bathy.200412.3x5400x2700.jpg",
+      "portal_url": "https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/",
       "filename": "earth_bluemarble_5400x2700.jpg",
       "size_bytes_estimated": 2566770,
       "license": "Public Domain (NASA)",
@@ -148,13 +153,14 @@
       "description": "Cloud-free composite without bathymetry, 8192-wide TIFF",
       "format": "TIFF",
       "resolution": "8192x4096",
-      "asset_url": "https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57752/land_shallow_topo_8192.tif",
-      "portal_url": "https://visibleearth.nasa.gov/images/57752/blue-marble-land-surface-shallow-water-and-shaded-topography",
+      "asset_url": "https://web.archive.org/web/20250420023813id_/https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57752/land_shallow_topo_8192.tif",
+      "portal_url": "https://science.nasa.gov/earth/earth-observatory/collections/blue-marble/",
       "filename": "earth_land_shallow_topo_8k.tif",
       "size_bytes_estimated": 27797968,
       "license": "Public Domain (NASA)",
       "citation": "Reto Stockli, NASA Earth Observatory, Blue Marble Next Generation.",
-      "variant": "blue_marble_8k"
+      "variant": "blue_marble_8k",
+      "note": "Original host eoimages.gsfc.nasa.gov is offline; downloaded from the Internet Archive copy (identical file)."
     },
     {
       "body": "Earth",
@@ -215,13 +221,14 @@
       "description": "Vivid stylised land/ocean colouring, no ice or clouds — brighter and more saturated than the photographic Blue Marble",
       "format": "JPEG",
       "resolution": "8192x4096",
-      "asset_url": "https://www.shadedrelief.com/natural3/ne3_data/8192/textures/3_no_ice_clouds_8k.jpg",
+      "asset_url": "https://web.archive.org/web/20260531144047id_/http://shadedrelief.com/natural3/ne3_data/8192/textures/3_no_ice_clouds_8k.jpg",
       "portal_url": "https://www.shadedrelief.com/natural3/pages/textures.html",
       "filename": "earth_naturalearth3_8192x4096.jpg",
       "size_bytes_estimated": 8648936,
       "license": "Public Domain (Natural Earth / Tom Patterson)",
       "citation": "Tom Patterson, Natural Earth III, www.shadedrelief.com/natural3, public domain.",
-      "variant": "natural_earth3"
+      "variant": "natural_earth3",
+      "note": "shadedrelief.com refuses automated downloads; downloaded from the Internet Archive copy (identical file)."
     },
     {
       "body": "Moon",
@@ -455,21 +462,21 @@
     },
     {
       "body": "Io",
+      "variant": "usgs_galileo_voyager",
       "agency": "NASA",
-      "mission": "Voyager 1/2",
-      "instrument": "ISS (narrow- and wide-angle)",
-      "description": "Io cylindrical map from Voyager imagery (NASA Photojournal PIA00319)",
+      "mission": "Galileo + Voyager",
+      "instrument": "Galileo SSI, Voyager ISS",
+      "description": "Io global colour mosaic, Galileo SSI merged with Voyager, simple cylindrical",
       "format": "JPEG",
-      "resolution": "2468x1051",
-      "asset_url": "https://upload.wikimedia.org/wikipedia/commons/0/04/Io_map_projection_PIA00319.jpg",
-      "portal_url": "https://commons.wikimedia.org/wiki/File:Io_map_projection_PIA00319.jpg",
-      "filename": "io_pia00319.jpg",
-      "size_bytes_estimated": 209742,
-      "provenance": "Wikimedia Commons (NASA/JPL Photojournal PIA00319)",
-      "license": "Public Domain (NASA/JPL)",
-      "citation": "NASA/JPL, Photojournal PIA00319. Voyager Project, USGS.",
-      "note": "Image aspect 2.35:1 rather than exactly 2:1 — contains a thin annotated margin.",
-      "variant": "voyager_pia00319"
+      "resolution": "1225x613",
+      "asset_url": "https://upload.wikimedia.org/wikipedia/commons/4/48/Io_for_GeoHacks.jpg",
+      "portal_url": "https://commons.wikimedia.org/wiki/File:Io_for_GeoHacks.jpg",
+      "filename": "io_usgs_galileo_voyager.jpg",
+      "size_bytes_estimated": 573260,
+      "provenance": "Wikimedia Commons (USGS Astrogeology)",
+      "license": "Public Domain (NASA/USGS)",
+      "citation": "USGS Astrogeology, Io Galileo SSI / Voyager color merged global mosaic.",
+      "note": "A 1 km/pixel version (about 197 MB) is at https://astrogeology.usgs.gov/search/map/io_voyager_galileo_ssi_global_mosaic_clrmerge_1km"
     },
     {
       "body": "Europa",
@@ -498,12 +505,17 @@
       "resolution": "1800x900",
       "asset_url": "https://upload.wikimedia.org/wikipedia/commons/d/db/Map_of_Ganymede_by_Bj%C3%B6rn_J%C3%B3nsson.jpg",
       "portal_url": "https://commons.wikimedia.org/wiki/File:Map_of_Ganymede_by_Bj%C3%B6rn_J%C3%B3nsson.jpg",
-      "filename": "ganymede_jonsson.jpg",
+      "filename": "ganymede_jonsson_180w.jpg",
       "size_bytes_estimated": 368276,
       "provenance": "Wikimedia Commons / Björn Jónsson",
       "license": "Public Domain (image author's release on Wikimedia Commons); underlying imagery NASA/JPL",
       "citation": "Map by Björn Jónsson. Underlying data: NASA/JPL Voyager 1/2 and Galileo missions.",
-      "variant": "jonsson"
+      "variant": "jonsson",
+      "normalize": {
+        "source_filename": "ganymede_jonsson.jpg",
+        "left_edge_lon_deg": 0
+      },
+      "note": "Source map starts at longitude 0°; implanet shifts it so the left edge is 180° W."
     },
     {
       "body": "Callisto",
@@ -546,15 +558,25 @@
       "instrument": "ISS",
       "description": "Enceladus global photomosaic (PIA14937, December 2011)",
       "format": "JPEG",
-      "resolution": "3740x1965",
+      "resolution": "3600x1800",
       "asset_url": "https://upload.wikimedia.org/wikipedia/commons/3/37/Map_of_Enceladus_PIA_14937_Dec_2011.jpg",
       "portal_url": "https://commons.wikimedia.org/wiki/File:Map_of_Enceladus_PIA_14937_Dec_2011.jpg",
-      "filename": "enceladus_pia14937.jpg",
+      "filename": "enceladus_pia14937_map.jpg",
       "size_bytes_estimated": 3499414,
       "provenance": "Wikimedia Commons (NASA/JPL Photojournal PIA14937)",
       "license": "Public Domain (NASA/JPL/SSI)",
       "citation": "NASA/JPL/SSI Cassini ISS team, Photojournal PIA14937.",
-      "variant": "cassini_pia14937"
+      "variant": "cassini_pia14937",
+      "normalize": {
+        "source_filename": "enceladus_pia14937.jpg",
+        "crop": [
+          82,
+          70,
+          3682,
+          1870
+        ]
+      },
+      "note": "Source is a poster with a title, axis labels and scale bar; implanet crops it to the map."
     },
     {
       "body": "Rhea",
@@ -584,11 +606,16 @@
       "resolution": "11741x5871",
       "asset_url": "https://upload.wikimedia.org/wikipedia/commons/5/53/Iapetus_Color_Map.jpg",
       "portal_url": "https://commons.wikimedia.org/wiki/File:Iapetus_Color_Map.jpg",
-      "filename": "iapetus_cassini.jpg",
+      "filename": "iapetus_cassini_180w.jpg",
       "size_bytes_estimated": 4989080,
       "provenance": "Wikimedia Commons (NASA/JPL/SSI)",
       "license": "Public Domain (NASA/JPL/SSI)",
-      "citation": "NASA/JPL/SSI Cassini ISS team."
+      "citation": "NASA/JPL/SSI Cassini ISS team.",
+      "normalize": {
+        "source_filename": "iapetus_cassini.jpg",
+        "left_edge_lon_deg": 0
+      },
+      "note": "Source map starts at longitude 0°; implanet shifts it so the left edge is 180° W."
     },
     {
       "body": "Titan",
@@ -668,11 +695,16 @@
       "resolution": "2400x1200",
       "asset_url": "https://upload.wikimedia.org/wikipedia/commons/1/1b/Pmap_cyl_HR_LOR_600m.jpg",
       "portal_url": "https://commons.wikimedia.org/wiki/File:Pmap_cyl_HR_LOR_600m.jpg",
-      "filename": "pluto_new_horizons_600m.jpg",
+      "filename": "pluto_new_horizons_600m_180w.jpg",
       "size_bytes_estimated": 239245,
       "provenance": "Wikimedia Commons (NASA/JHU-APL/SwRI New Horizons)",
       "license": "Public Domain (NASA)",
-      "citation": "NASA/JHU-APL/SwRI, New Horizons LORRI/MVIC team, 2015."
+      "citation": "NASA/JHU-APL/SwRI, New Horizons LORRI/MVIC team, 2015.",
+      "normalize": {
+        "source_filename": "pluto_new_horizons_600m.jpg",
+        "left_edge_lon_deg": 0
+      },
+      "note": "Source map starts at longitude 0°; implanet shifts it so the left edge is 180° W."
     },
     {
       "body": "Charon",

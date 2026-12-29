@@ -192,4 +192,6 @@ paths = download_maps(body="Mars")
 
 Files are stored inside the installed package, or in your user cache directory if that is read-only. To put them somewhere else, set `IMPLANET_CACHE`, or `IMPLANET_MAPS` and `IMPLANET_KERNELS` separately. In a clone of this repository, `maps/data/` and `kernels/` are used.
 
+Some published maps start at longitude 0°, are upside down, or come inside a poster frame. `get_texture` corrects these after the download, so every file it returns is 2:1 with north at the top and its left edge at 180° W.
+
 You can also use your own map. It must be equirectangular, twice as wide as it is high, with north at the top. If its left edge is at longitude 0° instead of 180° W, pass `lon0=0`.

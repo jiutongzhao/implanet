@@ -128,17 +128,18 @@ attribution requirement is hard to miss.
 - **citation**: Solar System Scope (CC BY 4.0). Underlying data: NASA Magellan Project; USGS Astrogeology.
 - **portal_url**: https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_venus_surface.jpg
 - **asset_url**: https://upload.wikimedia.org/wikipedia/commons/1/1c/Solarsystemscope_texture_8k_venus_surface.jpg
+- **note**: Source map is turned by 180° (south up); implanet turns it back.
 
 ### Earth / blue_marble
 
 - **agency**: NASA
 - **mission**: MODIS / Blue Marble Next Generation
 - **instrument**: MODIS (Terra/Aqua)
-- **description**: Cloud-free monthly composite, August 2004, with topography and bathymetry
+- **description**: Cloud-free monthly composite, December 2004, with topography and bathymetry
 - **license**: Public Domain (NASA)
 - **citation**: Reto Stockli, NASA Earth Observatory / Blue Marble Next Generation, 2005.
-- **portal_url**: https://visibleearth.nasa.gov/collection/1484/blue-marble
-- **asset_url**: https://eoimages.gsfc.nasa.gov/images/imagerecords/73000/73909/world.topo.bathy.200412.3x5400x2700.jpg
+- **portal_url**: https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/
+- **asset_url**: https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/december/world.topo.bathy.200412.3x5400x2700.jpg
 
 ### Earth / blue_marble_8k
 
@@ -148,8 +149,9 @@ attribution requirement is hard to miss.
 - **description**: Cloud-free composite without bathymetry, 8192-wide TIFF
 - **license**: Public Domain (NASA)
 - **citation**: Reto Stockli, NASA Earth Observatory, Blue Marble Next Generation.
-- **portal_url**: https://visibleearth.nasa.gov/images/57752/blue-marble-land-surface-shallow-water-and-shaded-topography
-- **asset_url**: https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57752/land_shallow_topo_8192.tif
+- **portal_url**: https://science.nasa.gov/earth/earth-observatory/collections/blue-marble/
+- **asset_url**: https://web.archive.org/web/20250420023813id_/https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57752/land_shallow_topo_8192.tif
+- **note**: Original host eoimages.gsfc.nasa.gov is offline; downloaded from the Internet Archive copy (identical file).
 
 ### Earth / sss_clouds
 
@@ -196,7 +198,8 @@ attribution requirement is hard to miss.
 - **license**: Public Domain (Natural Earth / Tom Patterson)
 - **citation**: Tom Patterson, Natural Earth III, www.shadedrelief.com/natural3, public domain.
 - **portal_url**: https://www.shadedrelief.com/natural3/pages/textures.html
-- **asset_url**: https://www.shadedrelief.com/natural3/ne3_data/8192/textures/3_no_ice_clouds_8k.jpg
+- **asset_url**: https://web.archive.org/web/20260531144047id_/http://shadedrelief.com/natural3/ne3_data/8192/textures/3_no_ice_clouds_8k.jpg
+- **note**: shadedrelief.com refuses automated downloads; downloaded from the Internet Archive copy (identical file).
 
 ### Moon / clementine_uvvis
 
@@ -361,18 +364,18 @@ attribution requirement is hard to miss.
 - **portal_url**: https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_8k_jupiter.jpg
 - **asset_url**: https://upload.wikimedia.org/wikipedia/commons/5/5e/Solarsystemscope_texture_8k_jupiter.jpg
 
-### Io / voyager_pia00319
+### Io / usgs_galileo_voyager
 
 - **agency**: NASA
-- **mission**: Voyager 1/2
-- **instrument**: ISS (narrow- and wide-angle)
-- **description**: Io cylindrical map from Voyager imagery (NASA Photojournal PIA00319)
-- **provenance**: Wikimedia Commons (NASA/JPL Photojournal PIA00319)
-- **license**: Public Domain (NASA/JPL)
-- **citation**: NASA/JPL, Photojournal PIA00319. Voyager Project, USGS.
-- **portal_url**: https://commons.wikimedia.org/wiki/File:Io_map_projection_PIA00319.jpg
-- **asset_url**: https://upload.wikimedia.org/wikipedia/commons/0/04/Io_map_projection_PIA00319.jpg
-- **note**: Image aspect 2.35:1 rather than exactly 2:1 — contains a thin annotated margin.
+- **mission**: Galileo + Voyager
+- **instrument**: Galileo SSI, Voyager ISS
+- **description**: Io global colour mosaic, Galileo SSI merged with Voyager, simple cylindrical
+- **provenance**: Wikimedia Commons (USGS Astrogeology)
+- **license**: Public Domain (NASA/USGS)
+- **citation**: USGS Astrogeology, Io Galileo SSI / Voyager color merged global mosaic.
+- **portal_url**: https://commons.wikimedia.org/wiki/File:Io_for_GeoHacks.jpg
+- **asset_url**: https://upload.wikimedia.org/wikipedia/commons/4/48/Io_for_GeoHacks.jpg
+- **note**: A 1 km/pixel version (about 197 MB) is at https://astrogeology.usgs.gov/search/map/io_voyager_galileo_ssi_global_mosaic_clrmerge_1km
 
 ### Europa / voyager_galileo_usgs
 
@@ -397,6 +400,7 @@ attribution requirement is hard to miss.
 - **citation**: Map by Björn Jónsson. Underlying data: NASA/JPL Voyager 1/2 and Galileo missions.
 - **portal_url**: https://commons.wikimedia.org/wiki/File:Map_of_Ganymede_by_Bj%C3%B6rn_J%C3%B3nsson.jpg
 - **asset_url**: https://upload.wikimedia.org/wikipedia/commons/d/db/Map_of_Ganymede_by_Bj%C3%B6rn_J%C3%B3nsson.jpg
+- **note**: Source map starts at longitude 0°; implanet shifts it so the left edge is 180° W.
 
 ### Callisto / voyager_galileo_usgs
 
@@ -433,6 +437,7 @@ attribution requirement is hard to miss.
 - **citation**: NASA/JPL/SSI Cassini ISS team, Photojournal PIA14937.
 - **portal_url**: https://commons.wikimedia.org/wiki/File:Map_of_Enceladus_PIA_14937_Dec_2011.jpg
 - **asset_url**: https://upload.wikimedia.org/wikipedia/commons/3/37/Map_of_Enceladus_PIA_14937_Dec_2011.jpg
+- **note**: Source is a poster with a title, axis labels and scale bar; implanet crops it to the map.
 
 ### Rhea / cassini_pia12561
 
@@ -457,6 +462,7 @@ attribution requirement is hard to miss.
 - **citation**: NASA/JPL/SSI Cassini ISS team.
 - **portal_url**: https://commons.wikimedia.org/wiki/File:Iapetus_Color_Map.jpg
 - **asset_url**: https://upload.wikimedia.org/wikipedia/commons/5/53/Iapetus_Color_Map.jpg
+- **note**: Source map starts at longitude 0°; implanet shifts it so the left edge is 180° W.
 
 ### Titan / cassini_iss_polar
 
@@ -517,6 +523,7 @@ attribution requirement is hard to miss.
 - **citation**: NASA/JHU-APL/SwRI, New Horizons LORRI/MVIC team, 2015.
 - **portal_url**: https://commons.wikimedia.org/wiki/File:Pmap_cyl_HR_LOR_600m.jpg
 - **asset_url**: https://upload.wikimedia.org/wikipedia/commons/1/1b/Pmap_cyl_HR_LOR_600m.jpg
+- **note**: Source map starts at longitude 0°; implanet shifts it so the left edge is 180° W.
 
 ### Charon / new_horizons
 

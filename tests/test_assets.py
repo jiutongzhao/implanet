@@ -280,3 +280,107 @@ def test_download_maps_include_large(monkeypatch, tmp_path):
                         or (tmp_path / "x.bin"))
     download_maps(body="Mars", include_large=True, quiet=True)
     assert "viking_mdim21_fullres" in calls            # now allowed
+
+
+# --- map normalization ----------------------------------------------------
+
+def _lon_ramp(w=360, h=180):
+    """RGB map whose red is the column and green the row."""
+    import numpy as np
+    a = np.zeros((h, w, 3), np.uint8)
+    a[..., 0] = np.arange(w) * 255 // w
+    a[..., 1] = np.arange(h)[:, None]
+    return a
+
+
+def test_normalize_crop_rotate_and_shift(tmp_path):
+    import numpy as np
+    from PIL import Image
+    from implanet.assets._normalize import normalize
+
+    good = _lon_ramp()
+    h, w, _ = good.shape
+
+    def fixed(source, **spec):
+        Image.fromarray(source).save(tmp_path / "src.png")
+        out = normalize(tmp_path / "src.png", tmp_path / "out.png", spec)
+        return np.asarray(Image.open(out))
+
+    # A map that starts at 0° has its columns rolled by half the width;
+    # 90° W tells the shift direction apart from its mirror image.
+    for left in (0, -90, 90):
+        src = np.roll(good, -round((left + 180) * w / 360), axis=1)
+        assert np.array_equal(fixed(src, left_edge_lon_deg=left), good)
+
+    assert np.array_equal(fixed(good[::-1, ::-1], rotate_180=True), good)
+
+    framed = np.full((h + 30, w + 20, 3), 7, np.uint8)
+    framed[10:10 + h, 5:5 + w] = good
+    assert np.array_equal(fixed(framed, crop=[5, 10, 5 + w, 10 + h]), good)
+
+
+def test_normalize_entries_are_well_formed():
+    known = {"source_filename", "crop", "rotate_180", "left_edge_lon_deg"}
+    names = [e["filename"] for e in _registry.texture_entries()
+             if e.get("filename")]
+    for e in _registry.texture_entries():
+        spec = e.get("normalize")
+        if spec is None:
+            continue
+        assert set(spec) <= known and len(spec) > 1, e["body"]
+        # Same name would hand back an old, uncorrected cached file.
+        assert spec["source_filename"] not in names, e["body"]
+
+
+def test_get_texture_returns_the_corrected_map(monkeypatch, tmp_path):
+    """One download, a corrected copy under a new name, and an existing
+    source file is reused without the network."""
+    import numpy as np
+    from PIL import Image
+    monkeypatch.setenv("IMPLANET_MAPS", str(tmp_path))
+    e = _registry.find_texture("Pluto")
+    calls = []
+
+    def fake_download(url, dest, **kw):
+        calls.append(dest.name)
+        Image.fromarray(np.roll(_lon_ramp(), 180, axis=1)).save(dest)
+        return dest
+
+    monkeypatch.setattr(assets, "download", fake_download)
+    p = assets.get_texture("Pluto", quiet=True)
+    assert p == tmp_path / e["filename"] == assets.texture_path("Pluto")
+    assert calls == [e["normalize"]["source_filename"]]
+    out = np.asarray(Image.open(p)).astype(int)
+    # Away from the ramp's jump at the map edge, where JPEG rings.
+    assert abs(out[90, 20::40] - _lon_ramp()[90, 20::40]).max() < 6
+
+    p.unlink()
+    assert assets.get_texture("Pluto", download_if_missing=False) == p
+    assert len(calls) == 1
+
+
+# Two spots per map, (lat, lon) from the IAU gazetteer: the first is
+# brighter than the second only if longitude and orientation are right.
+@pytest.mark.parametrize("body, bright, dark", [
+    ("Pluto", (19.5, 178.7), (19.5, -1.3)),       # Sputnik, its antipode
+    ("Iapetus", (-40.5, 95.3), (0.0, -92.6)),     # Engelier, Cassini Regio
+    ("Venus/sss_surface", (65.2, 3.3), (-65.2, 3.3)),    # Maxwell Montes
+    ("Ganymede", (-38.0, -166.3), (45.0, -127.0)),       # Osiris, Galileo
+    ("Io", (25.0, -60.0), (13.0, 51.2)),          # plains, Loki Patera
+])
+def test_cached_maps_match_iau_landmarks(body, bright, dark):
+    import numpy as np
+    from PIL import Image
+    name, _, variant = body.partition("/")
+    try:
+        path = assets.get_texture(name, variant or None,
+                                  download_if_missing=False)
+    except FileNotFoundError:
+        pytest.skip(f"{body} map not cached")
+    a = np.asarray(Image.open(path).convert("L").resize((720, 360)), float)
+
+    def at(lat, lon):
+        r, c = round((90 - lat) * 2), round((lon + 180) * 2)
+        return a[r - 3:r + 4, np.arange(c - 3, c + 4) % 720].mean()
+
+    assert at(*bright) > at(*dark) + 15

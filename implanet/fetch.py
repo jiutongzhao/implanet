@@ -20,11 +20,10 @@ import argparse
 import json
 import sys
 import time
-import urllib.error
 from pathlib import Path
 
-from implanet.assets import maps_dir
-from implanet.assets._cache import _human, download
+from implanet.assets import _obtain, maps_dir
+from implanet.assets._cache import _human
 from implanet.assets._registry import texture_entries, texture_license_notes
 
 LARGE_THRESHOLD = 200 * 1024 * 1024  # 200 MB
@@ -164,12 +163,11 @@ def cmd_fetch(entries, include_large: bool):
             succeeded.append((e, dest))
             continue
         try:
-            download(e["asset_url"], dest)
+            _obtain(e, cite=False)
             print(f"    ok ({_human(dest.stat().st_size)})")
             succeeded.append((e, dest))
             time.sleep(1.0)  # be polite to upstream
-        except (urllib.error.URLError, urllib.error.HTTPError,
-                TimeoutError) as exc:
+        except OSError as exc:                    # network / decode
             print(f"    FAILED: {exc}")
             failed.append((e, str(exc)))
 

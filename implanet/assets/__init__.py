@@ -107,8 +107,17 @@ def get_texture(body: str, variant: Optional[str] = None, *,
     actionable hint if the manifest entry is manual-only (no
     ``asset_url``) or if ``download_if_missing=False`` and the file
     isn't cached yet.
+
+    The file always follows the package convention (2:1, north up, left
+    edge at 180° W). Sources that don't are corrected after download.
     """
-    e = find_texture(body, variant)
+    return _obtain(find_texture(body, variant),
+                   download_if_missing=download_if_missing, quiet=quiet)
+
+
+def _obtain(e: dict, *, download_if_missing: bool = True,
+            quiet: bool = False, cite: bool = True) -> Path:
+    """Local path for manifest entry `e`, fetching or building it first."""
     url = e.get("asset_url")
     generator = e.get("generator")
     fname = e.get("filename") or (url.rsplit("/", 1)[-1] if url else None)
@@ -122,15 +131,21 @@ def get_texture(body: str, variant: Optional[str] = None, *,
         # of download_if_missing.
         from implanet.assets._synthetic import build
         return build(generator, dest)
-    if not download_if_missing:
-        raise FileNotFoundError(_download_disabled_hint(e, dest))
-    if not url:
-        raise ValueError(_manual_download_hint(e))
-    path = download(url, dest,
-                    expected_size=e.get("size_bytes_estimated"), quiet=quiet)
-    if not quiet:
-        _print_citation_hint(e)
-    return path
+    spec = e.get("normalize")
+    source = maps_dir() / spec["source_filename"] if spec else dest
+    if not source.exists():
+        if not download_if_missing:
+            raise FileNotFoundError(_download_disabled_hint(e, source))
+        if not url:
+            raise ValueError(_manual_download_hint(e))
+        download(url, source,
+                 expected_size=e.get("size_bytes_estimated"), quiet=quiet)
+        if cite and not quiet:
+            _print_citation_hint(e)
+    if spec:
+        from implanet.assets._normalize import normalize
+        return normalize(source, dest, spec)
+    return dest
 
 
 def _manual_download_hint(entry: dict) -> str:
