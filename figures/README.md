@@ -6,6 +6,7 @@ git-ignored; only this hand-picked set is committed).
 
 | Figure | What it shows | Regenerate with |
 |---|---|---|
+| ![hero](quickstart/hero.png)<br>`quickstart/hero.png` | The image at the top of the main README: overlays, Lommel–Seeliger shading, a polar view and a camera at 3 radii. | `examples/hero.py` |
 | ![transparent](transparent_disks_overview.png)<br>`transparent_disks_overview.png` | Every body's default texture rendered as a transparent RGBA disk on an exact `[-1,1]` grid, on a checkerboard so the off-disk `alpha=0` is visible (equator view). | `examples/transparent_disks.py` |
 | ![earth ne3](earth_natural_earth3.png)<br>`earth_natural_earth3.png` | The vivid `natural_earth3` Earth variant (Natural Earth III), ~2× brighter than the default Blue Marble. | `examples/earth_dayside.py` (variant) |
 | ![earth dayside](earth_dayside_spice.png)<br>`earth_dayside_spice.png` | Fully sunlit Earth with SPICE-derived geometry — sub-solar = sub-observer at `2026-04-03T00:27:39 UTC` (Pacific facing the Sun). | `examples/earth_dayside.py` |
@@ -16,4 +17,11 @@ git-ignored; only this hand-picked set is committed).
 
 Illumination/phase in the SPICE-driven figures is physically correct for
 the stated UTC. Map credits are in `maps/manifest.json`. For a
-spacecraft-vantage flyby example (MESSENGER M1), see the main README.
+spacecraft-vantage flyby example (MESSENGER M1), see the
+[guide](../docs/guide.md#view-from-a-spacecraft).
+
+More sets:
+
+- [`disk_views/`](disk_views/README.md): transparent PNGs of 20 bodies from five directions, ready to use
+- [`gallery/`](gallery/): every default map, and the variants of each body side by side
+- [`nature/`](nature/README.md): six publication-style plates
