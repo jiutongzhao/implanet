@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from pathlib import Path
 from typing import Sequence, Tuple, Union
 
@@ -39,6 +40,30 @@ def _looks_like_path(s: str) -> bool:
     return suffix in _IMAGE_SUFFIXES
 
 
+_PILLOW_LIMIT_LOCK = threading.Lock()
+
+
+def _open_image(path: Path) -> Image.Image:
+    """``Image.open`` without Pillow's size limit for maps we catalogue.
+
+    Pillow refuses images above about 179 megapixels as possible
+    decompression bombs. Some registry maps are larger (Mars Viking 1 km);
+    those are known files, so the limit is lifted for them only.
+    """
+    from implanet.assets import maps_dir
+    from implanet.assets._registry import texture_entries
+    if (not any(e.get("filename") == path.name for e in texture_entries())
+            or path.resolve().parent != maps_dir().resolve()):
+        return Image.open(path)
+    with _PILLOW_LIMIT_LOCK:
+        limit = Image.MAX_IMAGE_PIXELS
+        Image.MAX_IMAGE_PIXELS = None
+        try:
+            return Image.open(path)
+        finally:
+            Image.MAX_IMAGE_PIXELS = limit
+
+
 def _open_texture(texture):
     """Return a PIL.Image (or ndarray) for `texture`.
 
@@ -51,14 +76,14 @@ def _open_texture(texture):
         s = os.fspath(texture)
         p = Path(s)
         if p.exists():
-            return Image.open(p)
+            return _open_image(p)
         if isinstance(texture, os.PathLike) or _looks_like_path(s):
             # Caller meant a path — propagate the canonical FileNotFoundError.
-            return Image.open(p)
+            return _open_image(p)
         # Body name: look it up in the texture registry.
         try:
             from implanet.assets import get_texture
-            return Image.open(get_texture(s))
+            return _open_image(get_texture(s))
         except KeyError as exc:
             raise FileNotFoundError(
                 f"Texture {s!r} is neither an existing file nor a known "
@@ -114,21 +139,75 @@ def _linear_to_srgb(c: np.ndarray) -> np.ndarray:
     return enc * 255.0
 
 
-def _as_texture_array(texture: ArrayLike) -> np.ndarray:
+def _as_texture_array(texture: ArrayLike, fit=None) -> np.ndarray:
+    """Load any accepted texture as an (H, W, C) array on the 0-255 scale.
+
+    `fit` is an optional ``(width, height)`` limit; see :func:`_shrink`.
+    """
     # Resolve str → path / body-name, leaving ndarray / PIL.Image alone.
     texture = _open_texture(texture)
-    if isinstance(texture, Image.Image):
+    if isinstance(texture, Image.Image) and (
+            texture.mode in ("I", "F") or texture.mode.startswith("I;16")):
+        # High-bit-depth greyscale: Pillow would clip these to 8 bits.
+        high_bit = np.asarray(texture)
+        texture = (np.clip(high_bit, 0, 65535).astype(np.uint16)
+                   if texture.mode == "I" else high_bit)
+    elif isinstance(texture, Image.Image):
         # Renderer handles 1/3/4-channel arrays; coerce palette, CMYK,
         # YCbCr, etc. to RGB so samples are real colours, not indices.
         if texture.mode not in ("L", "RGB", "RGBA"):
             texture = texture.convert("RGB")
+        if fit is not None:
+            # Same as _shrink, minus two full-size copies of a large map.
+            new = _fitted_size(*texture.size, *fit)
+            if new != texture.size:
+                texture = texture.resize(new, Image.HAMMING)
         texture = np.asarray(texture)
     tex = np.asarray(texture)
     if tex.ndim == 2:
         tex = tex[..., None]
     elif tex.ndim != 3:
         raise ValueError("Texture must be 2D (HxW) or 3D (HxWxC).")
+    tex = _to_8bit_scale(tex)
+    return tex if fit is None else _shrink(tex, *fit)
+
+
+def _to_8bit_scale(tex: np.ndarray) -> np.ndarray:
+    """Bring a map to the 0-255 scale; arrays already on it pass through."""
+    if tex.dtype == bool:
+        return tex.astype(np.uint8) * np.uint8(255)
+    if tex.dtype.kind == "f" and np.fmax.reduce(tex, axis=None) <= 1.0:
+        return tex * tex.dtype.type(255)
+    if tex.dtype == np.uint16 and tex.max() > 255:
+        return tex.astype(np.float32) / np.float32(257)
     return tex
+
+
+def _fitted_size(w: int, h: int, width: float, height: float):
+    return (min(w, max(1, int(np.ceil(width)))),
+            min(h, max(1, int(np.ceil(height)))))
+
+
+def _shrink(tex: np.ndarray, width: float, height: float) -> np.ndarray:
+    """Low-pass `tex` down to at most `width` x `height` pixels.
+
+    Bilinear sampling reads four texels per output pixel. When the map has
+    more detail than the output, the rest is skipped and fine texture turns
+    into noise; averaging it first avoids that.
+    """
+    h, w, c = tex.shape
+    new = _fitted_size(w, h, width, height)
+    if new == (w, h):
+        return tex
+    if tex.dtype == np.uint8 and c <= 4:
+        im = Image.fromarray(tex[..., 0] if c == 1 else tex)
+        out = np.asarray(im.resize(new, Image.HAMMING))
+        return out[..., None] if c == 1 else out
+    return np.stack([
+        np.asarray(Image.fromarray(tex[..., i].astype(np.float32))
+                   .resize(new, Image.HAMMING))
+        for i in range(c)
+    ], axis=-1)
 
 
 def _sample_bilinear(texture: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.ndarray:
@@ -181,6 +260,7 @@ def render_disk(
     atmosphere: Sequence[int] | str | None = None,
     atmosphere_strength: float = 0.6,
     atmosphere_height: float = 0.03,
+    prefilter: bool = True,
 ):
     """Render an equirectangular planet map as viewed from `view_direction`.
 
@@ -203,7 +283,9 @@ def render_disk(
         latitude over pi. Row 0 is the north pole. A str/Path is opened
         with Pillow (decoder chosen from the file's conventional type). A
         bare body name like ``"Mars"`` is looked up in the texture
-        registry — equivalent to ``get_texture("Mars")``.
+        registry — equivalent to ``get_texture("Mars")``. Arrays may be
+        8-bit, 16-bit, or float; a float array whose maximum is at most 1
+        is read as 0-1, any other as 0-255.
     view_direction : 3-vector or preset name
         Direction from the camera toward the planet center, in planet-fixed
         coordinates. Need not be unit length. Accepts the preset strings
@@ -282,6 +364,11 @@ def render_disk(
         Peak opacity of the atmosphere layer at the limb, in [0, 1].
     atmosphere_height : float
         E-folding height of the off-disk halo, in planet radii.
+    prefilter : bool
+        If the map has more detail than the output can show, smooth it to
+        the output resolution first, so fine texture does not turn into
+        noise. No effect on maps coarser than the output. ``False``
+        samples the map as it is.
 
     Examples
     --------
@@ -313,8 +400,15 @@ def render_disk(
         >>> img.shape, img.dtype
         ((512, 512, 3), dtype('uint8'))
     """
-    tex = _as_texture_array(texture)
-    tex_f = tex.astype(np.float64)
+    fit = None
+    if prefilter:
+        # Aim for one texel per pixel at the disk centre, where a pixel
+        # covers 1/radius_px radians (less for a nearby camera).
+        *_, radius_px = _pixel_grid(size, margin)
+        if distance is not None and distance > 1.0:
+            radius_px *= np.sqrt((distance + 1.0) / (distance - 1.0))
+        fit = (2.0 * np.pi * radius_px, np.pi * radius_px)
+    tex = _as_texture_array(texture, fit)
 
     if shading not in _SHADING_MODELS:
         raise ValueError(
@@ -363,7 +457,7 @@ def render_disk(
 
     # Sample texture at every pixel (mask is applied at the end).
     u, v = sphere_to_uv(safe_points, lon0=lon0)
-    sampled = _sample_bilinear(tex_f, u, v)  # (H, W, C)
+    sampled = _sample_bilinear(tex, u, v)  # (H, W, C)
 
     # Colour channels only — never touch alpha (LA = 2ch and RGBA = 4ch
     # carry it as the last channel), or the night side of an RGBA texture
@@ -670,6 +764,7 @@ def render_flatmap(
     lon0: float = -np.pi,
     output_size: Union[None, Tuple[int, int]] = None,
     return_array: bool = False,
+    prefilter: bool = True,
 ):
     """Render the texture as a flat 2:1 equirectangular map.
 
@@ -708,6 +803,9 @@ def render_flatmap(
         avoid distortion).
     return_array : bool
         True → np.uint8 array; False → PIL.Image.
+    prefilter : bool
+        Smooth the map first when `output_size` is smaller than the map,
+        as in :func:`render_disk`.
 
     Examples
     --------
@@ -725,14 +823,12 @@ def render_flatmap(
         ...                          sun_direction=sun, ambient=0.05)
         ...           for d in range(0, 360, 10)]
     """
-    tex = _as_texture_array(texture)
-    tex_f = tex.astype(np.float64)
-    th, tw = tex.shape[:2]
-
     if output_size is None:
-        oh, ow = th, tw
+        tex = _as_texture_array(texture)
+        oh, ow = tex.shape[:2]
     else:
         oh, ow = output_size
+        tex = _as_texture_array(texture, (ow, oh) if prefilter else None)
 
     # Output pixel grid → (lat_disp, lon_disp), with pixel centers at
     # (j + 0.5, i + 0.5) so the top row sits at lat = +pi/2 - half-step.
@@ -749,7 +845,7 @@ def render_flatmap(
     # Texture coords: wrap in longitude, clamp in latitude.
     u = ((lon_body - lon0) / (2.0 * np.pi)) % 1.0
     v = 0.5 - lat_body / np.pi
-    sampled = _sample_bilinear(tex_f, u, v)
+    sampled = _sample_bilinear(tex, u, v)
 
     if sun_direction is not None:
         sun = np.asarray(sun_direction, dtype=np.float64)

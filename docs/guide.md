@@ -194,4 +194,6 @@ Files are stored inside the installed package, or in your user cache directory i
 
 Some published maps start at longitude 0°, are upside down, or come inside a poster frame. `get_texture` corrects these after the download, so every file it returns is 2:1 with north at the top and its left edge at 180° W.
 
-You can also use your own map. It must be equirectangular, twice as wide as it is high, with north at the top. If its left edge is at longitude 0° instead of 180° W, pass `lon0=0`.
+You can also use your own map. It must be equirectangular, twice as wide as it is high, with north at the top. If its left edge is at longitude 0° instead of 180° W, pass `lon0=0`. Arrays can be 8-bit, 16-bit or float; a float array with no value above 1 is read as 0–1, any other as 0–255.
+
+Pass very large maps such as `get_texture("Mars", "viking_mdim21_1km")` to `render_disk` as a path. Opening them yourself with `Image.open` fails because Pillow limits image size.

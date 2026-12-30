@@ -44,6 +44,8 @@ lon = atan2(Py, Px)
 
 `sphere_to_uv` turns these into fractions of the map width and height, with `lon0` the longitude of the left edge. The colour is a bilinear mix of the four nearest map pixels. It wraps around in longitude, so there is no visible seam, and stops at the poles in latitude.
 
+Four pixels are not enough when the map is much finer than the image: an 8192-pixel map has about five map pixels per image pixel on a 512-pixel disk. The map is therefore first smoothed and shrunk to one map pixel per image pixel at the centre of the disk. `prefilter=False` turns this off.
+
 ## 4. Illumination
 
 With the unit vector s towards the Sun and c towards the camera, μ₀ = max(0, P·s) and μ = P·c. The colour is multiplied by
