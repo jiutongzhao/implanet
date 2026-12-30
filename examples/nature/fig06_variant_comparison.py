@@ -54,7 +54,7 @@ def main(size: int = 520) -> None:
                 img = render_disk(get_texture(body, variant),
                                   view_direction=VIEW, sun_direction=SUN,
                                   ambient=0.06, size=size, margin=margin,
-                                  background=S.PLATE_BG)
+                                  background=S.PLATE_BG, antialias=True)
                 S.show_disk(ax, img, margin=margin)
             except Exception as exc:  # noqa: BLE001
                 print(f"skip {body}/{variant}: {exc}", file=sys.stderr)

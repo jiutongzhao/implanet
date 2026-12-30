@@ -12,13 +12,13 @@ git-ignored; only this hand-picked set is committed).
 | ![earth dayside](earth_dayside_spice.png)<br>`earth_dayside_spice.png` | Fully sunlit Earth with SPICE-derived geometry — sub-solar = sub-observer at `2026-04-03T00:27:39 UTC` (Pacific facing the Sun). | `examples/earth_dayside.py` |
 | ![daynight](reference_daynight.png)<br>`reference_daynight.png` | The synthetic day/night reference texture (built locally, no download) used to verify viewing geometry. | `examples/daynight_reference.py` |
 | ![perspective](perspective/earth_ladder.png)<br>`perspective/earth_ladder.png` | Camera-distance ladder — Earth from orthographic (∞) to 1.8 radii; the visible cap shrinks and foreshortens as the perspective camera closes in (overlays stay registered). | `examples/perspective.py` |
+| ![photos](photo_comparison/overview.jpg)<br>`photo_comparison/overview.jpg` | Six spacecraft photos next to renders with the same viewpoint, Sun and distance, with named landmarks outlined on both. | `examples/photo_comparison.py` |
 | ![shading](shading/shading_compare.png)<br>`shading/shading_compare.png` | Shading options — Jupiter, Earth and the Moon as a flat texture, with the default Lambert, and with linear-light shading + antialiased limb (plus an atmosphere layer for Earth and Lommel–Seeliger for the Moon). | `examples/shading.py` |
 | ![aa zoom](shading/aa_zoom.png)<br>`shading/aa_zoom.png` | 40 × 40 px of the limb, one block per pixel, with `antialias` off and on. | `examples/shading.py` |
 
 Illumination/phase in the SPICE-driven figures is physically correct for
-the stated UTC. Map credits are in `maps/manifest.json`. For a
-spacecraft-vantage flyby example (MESSENGER M1), see the
-[guide](../docs/guide.md#view-from-a-spacecraft).
+the stated UTC. Map credits are in `maps/manifest.json`. Photo credits
+are in the [guide](../docs/guide.md#renders-next-to-real-photos).
 
 More sets:
 

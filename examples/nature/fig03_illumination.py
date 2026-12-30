@@ -71,7 +71,7 @@ def main() -> None:
         sun = latlon_sun(0, sun_lon)
         img = render_disk(moon, view_direction=view, sun_direction=sun,
                           ambient=0.04, size=480, margin=margin,
-                          background=S.PLATE_BG)
+                          background=S.PLATE_BG, antialias=True)
         S.show_disk(ax, img, margin=margin)
         S.disk_ax(ax, title=f"sub-solar {sun_lon:+d}°")
         S.draw_limb(ax)
@@ -87,7 +87,7 @@ def main() -> None:
         ax = fig.add_subplot(gs[1, col])
         img = render_disk(moon, view_direction=vdir, up=up,
                           sun_direction=SUN_FIXED, ambient=amb, size=480,
-                          margin=margin, background=S.PLATE_BG)
+                          margin=margin, background=S.PLATE_BG, antialias=True)
         S.show_disk(ax, img, margin=margin)
         S.disk_ax(ax, title=name)
         S.draw_limb(ax)

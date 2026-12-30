@@ -62,7 +62,8 @@ def main(size: int = 768) -> Path:
 
         img = render_disk(get_texture(body), view_direction=view,
                           sun_direction=sd, ambient=ambient,
-                          size=size, margin=1.05, background="white")
+                          size=size, margin=1.05, background="white",
+                          antialias=True)
         # Grayscale textures come back as 2D ndarrays — tell matplotlib
         # to render them as actual greyscale, not the default colormap.
         cmap = "gray" if img.ndim == 2 else None

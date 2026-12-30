@@ -6,6 +6,7 @@
 - [Shading](#shading)
 - [Flat maps](#flat-maps)
 - [View from a spacecraft](#view-from-a-spacecraft)
+- [Renders next to real photos](#renders-next-to-real-photos)
 - [Maps and the cache](#maps-and-the-cache)
 
 Parameters are documented in the docstrings; this page covers what is easier to show with an example. For the direction conventions and the preset view names, see the [README](../README.md#directions).
@@ -152,17 +153,48 @@ img = render_disk("Mercury",
                   view_direction=-(to_body @ craft),          # camera to planet
                   sun_direction=to_body @ sun,
                   distance=np.linalg.norm(craft) / 2439.7,    # planet radii
-                  size=1024, ambient=0, background="black")
+                  shading="minnaert", minnaert_k=0.7,         # closer to a real surface
+                  size=1024, ambient=0, antialias=True, background="black")
 Image.fromarray(img).save("messenger_m1.png")
 ```
 
 | implanet | MESSENGER |
 |---|---|
-| ![implanet render](../figures/flyby/messenger_m1_render.png) | ![NASA mosaic](../figures/flyby/messenger_m1_nasa.jpg) |
+| ![implanet render](../figures/flyby/messenger_m1_render.png) | ![MESSENGER photo](../figures/flyby/messenger_m1_nasa.jpg) |
 
-The phase and the visible hemisphere match. NASA's mosaic is contrast-stretched and rotated to a different orientation, so its terminator is on the other side ([NASA SVS 30340](https://svs.gsfc.nasa.gov/30340/), credit NASA/JHU-APL/Carnegie Institution of Washington).
+The photo is [PIA10172](https://science.nasa.gov/photojournal/messengers-first-look-at-mercurys-previously-unseen-side/) (NASA/JHU-APL/Carnegie Institution of Washington), one wide-angle frame taken at that time. The viewpoint measured from its craters is within 0.2° of the one SPICE gives. The camera was tilted by about 2°, which the snippet ignores.
+
+Before you compare a render with a photo, check how the photo was made. Some published global views are mosaics projected again to a different viewpoint, so the spacecraft's position does not reproduce them.
 
 `maps/kernels.json` lists the other trajectories that `get_kernel` knows, such as Voyager, Galileo and New Horizons. More are in the [NAIF archive](https://naif.jpl.nasa.gov/pub/naif/pds/).
+
+## Renders next to real photos
+
+`examples/photo_comparison.py` repeats this for six photos:
+
+![Six spacecraft photos, each next to an implanet render, with the same named landmarks outlined on both](../figures/photo_comparison/overview.jpg)
+
+SPICE sets the viewpoint, the Sun and the distance. Only the camera's tilt is measured from the photo. The photos are cropped to the same framing.
+
+Each landmark has the same outline on the photo and on the render, and none is drawn from the photo. The circles use the position and diameter in the [IAU gazetteer](https://planetarynames.wr.usgs.gov/). The irregular outlines (Galileo Regio, Dyfed Regio, Tombaugh Regio, Syrtis Major) follow a brightness level on the implanet map. The images without outlines are in [`figures/photo_comparison/`](../figures/photo_comparison/).
+
+| Photo | UTC | How the time is known | Credit |
+|---|---|---|---|
+| Mercury, [PIA10172](https://science.nasa.gov/photojournal/messengers-first-look-at-mercurys-previously-unseen-side/) | 2008-01-14 20:24 | caption | NASA/JHU-APL/Carnegie |
+| Ganymede, [PIA00716](https://science.nasa.gov/photojournal/ganymede-color-global/) | 1996-06-26 08:46 | caption | NASA/JPL |
+| Europa, [PIA00502](https://science.nasa.gov/photojournal/pj-natural-and-false-color-views-of-europa/) | 1996-09-07 15:01 | distance in the caption | NASA/JPL/DLR |
+| Pluto, [PIA19708](https://science.nasa.gov/photojournal/plutos-big-heart-in-color/) | 2015-07-13 20:18 | distance in the caption | NASA/JHUAPL/SwRI |
+| Mars, [STScI-2003-22](https://hubblesite.org/contents/news-releases/2003/news-2003-22.html) | 2003-08-26 22:49 | matched to the surface\* | NASA, J. Bell (Cornell), M. Wolff (SSI) |
+| Io, [PIA02308](https://science.nasa.gov/photojournal/global-image-of-io-true-color/) | 1999-07-02 05:24 | matched to the surface\* | NASA/JPL/University of Arizona |
+
+\* The caption does not give a usable time, so the time was chosen to match the surface. For these two, the fit in longitude is not an independent check.
+
+What still differs, and why:
+
+- **Brightness towards the edge.** Real surfaces darken less towards the limb than the default Lambert shading. `shading="minnaert", minnaert_k=0.7` is closer: on the Mercury photo the brightness error, after matching the overall level, drops from 18% to 9%. It is better on the other five as well.
+- **Colour and contrast.** They come from the map. The Europa and Pluto maps are greyscale, and many published photos have their contrast or colour enhanced.
+- **Shadows at the terminator.** The planet is a smooth sphere here, so craters cast no new shadows. Any shadows you see are part of the map.
+- **Weather.** Clouds, dust and polar caps change. The Mars map cannot show the haze and the large south polar cap of August 2003.
 
 ## Maps and the cache
 

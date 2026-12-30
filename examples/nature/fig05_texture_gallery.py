@@ -61,7 +61,7 @@ def main(size: int = 460) -> None:
         try:
             img = render_disk(get_texture(body), view_direction=VIEW,
                               sun_direction=sd, ambient=amb, size=size,
-                              margin=margin, background=S.PLATE_BG)
+                              margin=margin, background=S.PLATE_BG, antialias=True)
         except Exception as exc:  # noqa: BLE001
             print(f"skip {body}: {exc}", file=sys.stderr)
             ax.set_visible(False)

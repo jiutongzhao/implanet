@@ -62,7 +62,7 @@ def main() -> None:
         ax = fig.add_subplot(gs[1, col])
         view = view_from_lon(lon)
         img = render_disk(tex, view_direction=view, size=560, margin=margin,
-                          background=S.PLATE_BG)   # flat: day/night is baked in
+                          background=S.PLATE_BG, antialias=True)   # flat: day/night is baked in
         S.show_disk(ax, img, margin=margin)
         S.disk_ax(ax, title=f"sub-observer lon {lon:+d}°")
         S.draw_graticule(ax, view)
