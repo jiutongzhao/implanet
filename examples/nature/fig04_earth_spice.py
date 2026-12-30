@@ -57,7 +57,7 @@ def main() -> int:
     axa = fig.add_subplot(gs[0, 0])
     img = render_disk(earth_path, view_direction=view, sun_direction=sun,
                       ambient=0.04, size=720, margin=margin,
-                      background=S.PLATE_BG)
+                      background=S.PLATE_BG, antialias=True)
     S.show_disk(axa, img, margin=margin)
     S.disk_ax(axa, title="orthographic disk — sunlit hemisphere")
     S.draw_graticule(axa, view)

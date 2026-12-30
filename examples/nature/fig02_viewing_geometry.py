@@ -58,7 +58,7 @@ def main() -> None:
     for ax, (lab, title, view, up) in zip(axes.ravel(), cases):
         img = render_disk(earth, view_direction=view, up=up, sun_direction=sun,
                           ambient=0.06, size=620, margin=margin,
-                          background=S.PLATE_BG)
+                          background=S.PLATE_BG, antialias=True)
         S.show_disk(ax, img, margin=margin)
         S.disk_ax(ax, title=title)
         S.draw_graticule(ax, view, up=up)

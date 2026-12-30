@@ -9,8 +9,9 @@ from five camera vantages, Lambertian-shaded, on a transparent background:
 * ``north_pole``  — straight down the +Z pole (sun grazes from one side).
 * ``south_pole``  — straight down the −Z pole.
 
-Every PNG is RGBA with off-disk ``alpha = 0`` on an exact ``[-1, 1]`` grid
-(``margin=1.0``), so users can drop a disk onto any background. The
+Every PNG is RGBA with off-disk ``alpha = 0`` and an antialiased limb on
+an exact ``[-1, 1]`` grid (``margin=1.0``), so users can drop a disk onto
+any background. The
 transparent fill is black, so downscaling never rings the limb with a
 white halo.
 
@@ -101,7 +102,7 @@ def main(argv=None) -> int:
             img = render_disk(
                 tex, view_direction=vdir, up=vup, sun_direction=SUN,
                 ambient=AMBIENT_BY_VIEW.get(vname, AMBIENT),
-                size=args.size, margin=1.0,
+                size=args.size, margin=1.0, antialias=True,
                 background=(0, 0, 0),                 # transparent pixels = black
             )
             assert img.shape[-1] == 4                 # RGBA, off-disk alpha=0
@@ -136,7 +137,7 @@ def _write_readme(done: list[str], skipped: list[str]) -> None:
         "# Transparent disk views\n\n"
         "Ready-to-use **RGBA** disks, one per body and illumination FOV, "
         "named `<body>_<view>.png`. Off-disk pixels are fully transparent "
-        "(`alpha = 0`); the image spans exactly `x, y in [-1, 1]` "
+        "(`alpha = 0`) and the limb is antialiased; the image spans exactly `x, y in [-1, 1]` "
         "(disk inscribed, row 0 = `y = +1`). Grab any file directly.\n\n"
         "Sun fixed at +X (sub-solar at lon 0, equator); Lambertian-shaded, "
         f"ambient {AMBIENT} for terminator/pole views, "

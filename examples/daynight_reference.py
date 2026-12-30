@@ -54,6 +54,7 @@ def main():
         ax = fig.add_subplot(gs[1, col])
         img = render_disk(tex, view_direction=_view_from_lon(lon),
                           size=420, margin=margin,    # flat: no sun
+                          antialias=True,
                           background=(255, 255, 255))  # white off-disk
         ax.imshow(img, extent=(-margin, margin, -margin, margin),
                   origin="upper")

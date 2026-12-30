@@ -77,7 +77,7 @@ def render_body_variants(body: str, variants, size: int = 1024) -> Path:
             img = render_disk(get_texture(body, entry["variant"]),
                               view_direction=view, sun_direction=sd,
                               ambient=ambient, size=size, margin=1.05,
-                              background="white")
+                              background="white", antialias=True)
             cmap = "gray" if img.ndim == 2 else None
             ax.imshow(img, extent=(-1.05, 1.05, -1.05, 1.05),
                       cmap=cmap, vmin=0, vmax=255)

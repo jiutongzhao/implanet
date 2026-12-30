@@ -74,7 +74,8 @@ def main(argv=None) -> int:
                              figsize=(3.2 * len(DISTANCES), 3.4))
     for ax, d in zip(np.atleast_1d(axes), DISTANCES):
         plot_disk(tex, view_direction=VIEW, sun_direction=SUN,
-                  distance=d, size=args.size, ax=ax, style_axes=True)
+                  distance=d, size=args.size, ax=ax, style_axes=True,
+                  render_kwargs={"antialias": True})
         ax.set_title(_label(d), fontsize=11)
     fig.suptitle(f"{args.body} — camera distance ladder "
                  f"(silhouette-normalized perspective)", fontsize=12)
@@ -87,7 +88,7 @@ def main(argv=None) -> int:
     # --- raw transparent disks (no overlays) --------------------------
     for d in DISTANCES:
         img = render_disk(tex, view_direction=VIEW, sun_direction=SUN,
-                          distance=d, size=args.size, margin=1.0)
+                          distance=d, size=args.size, margin=1.0, antialias=True)
         dest = OUT_DIR / f"{args.body.lower()}_dist_{_tag(d)}.png"
         Image.fromarray(img, "RGBA").save(dest, optimize=True)
         print(f"wrote {dest.name}")

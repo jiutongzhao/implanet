@@ -152,6 +152,7 @@ def main(argv=None) -> int:
             img = render_disk(
                 tex, view_direction=vdir, up=vup, sun_direction=sun,
                 ambient=0.05, size=args.size, margin=1.0,
+                antialias=True,
             )
             # margin=1.0 + RGBA texture → image exactly spans [-1, +1] and
             # carries an alpha channel that's 0 off-disk (full transparency).
