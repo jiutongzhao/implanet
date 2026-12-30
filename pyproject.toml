@@ -4,11 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "implanet"
-version = "0.3.0"
+dynamic = ["version"]
 description = "Render an equirectangular planet map into a 2D orthographic view with optional SPICE-driven sunlit geometry."
 readme = "README.md"
 requires-python = ">=3.8"
-license = { file = "LICENSE" }
 authors = [
     { name = "Jiutong Zhao", email = "jiutongzhao@gmail.com" },
 ]
@@ -31,6 +30,7 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Astronomy",
     "Topic :: Scientific/Engineering :: Visualization",
 ]
@@ -56,9 +56,13 @@ all = []
 Homepage = "https://github.com/jiutongzhao/implanet"
 Source   = "https://github.com/jiutongzhao/implanet"
 Issues   = "https://github.com/jiutongzhao/implanet/issues"
+Changelog = "https://github.com/jiutongzhao/implanet/blob/main/CHANGELOG.md"
 
 [project.scripts]
 implanet-fetch = "implanet.fetch:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "implanet.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["implanet*"]

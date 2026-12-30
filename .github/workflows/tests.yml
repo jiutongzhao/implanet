@@ -1,0 +1,43 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python ${{ matrix.python }}${{ matrix.pins && ' (oldest dependencies)' || '' }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Keep these pins equal to the lower bounds in pyproject.toml.
+          - python: "3.8"
+            pins: "numpy==1.22.0 Pillow==9.0.0 matplotlib==3.5.0 spiceypy==6.0.0"
+          - python: "3.10"
+          - python: "3.13"
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install
+        run: python -m pip install -e .[test] ${{ matrix.pins }}
+
+      # The SPICE tests skip themselves without these files, so an outage
+      # at NAIF does not fail the build.
+      - name: Download SPICE kernels
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python -c "import implanet; implanet.ensure_kernels()"
+
+      - name: Run tests
+        run: python -m pytest -ra -W error::DeprecationWarning

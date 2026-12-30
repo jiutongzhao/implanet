@@ -17,6 +17,10 @@ python tests/_cli_tool.py <texture> <output> [--view x,y,z | --latlon lat,lon,0]
 
 `tests/test_ephemeris.py` auto-skips if `spiceypy` or the SPICE kernels are missing. The first call to `ensure_kernels()` downloads ~32 MB of NAIF kernels (see asset layer below).
 
+## Releases
+
+The version lives only in `implanet/__init__.py`. Add user-visible changes to `CHANGELOG.md`. Publishing a GitHub Release runs `.github/workflows/python-publish.yml`, which uploads to PyPI; that file name and the `pypi` environment are registered with PyPI, so do not rename them.
+
 ## Docs
 
 Keep `README.md` short (install, quick start, direction conventions, links). Worked examples go in `docs/guide.md`, the maths in `docs/how-it-works.md`, parameters in the docstrings. README links and images must be absolute GitHub URLs, because PyPI shows the same file and relative paths break there.
