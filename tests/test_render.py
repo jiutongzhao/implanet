@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from implanet import (
     render_disk, render_flatmap, render_info,
@@ -785,3 +786,115 @@ def test_plot_disk_forwards_render_kwargs():
                         render_kwargs=dict(antialias=True))
     alpha = np.asarray(ax.images[0].get_array())[..., 3]
     assert ((alpha > 0) & (alpha < 255)).any()
+
+
+# --- texture input types and prefiltering ---------------------------------
+
+def _gradient_map(w=256, h=128):
+    lon = np.linspace(0, 1, w)[None, :, None]
+    lat = np.linspace(0, 1, h)[:, None, None]
+    return np.concatenate([lon + 0 * lat, 0 * lon + lat,
+                           0.5 * (lon + lat)], axis=-1)
+
+
+@pytest.mark.parametrize("convert", [
+    lambda t: t,                                          # float64, 0-1
+    lambda t: t.astype(np.float32),
+    lambda t: t * 255.0,                                  # float, 0-255
+    lambda t: np.rint(t * 65535).astype(np.uint16),
+])
+def test_float_and_16bit_maps_match_the_8bit_map(convert):
+    t = _gradient_map()
+    kw = dict(view_direction="yz", size=96, sun_direction=(1, 0.3, 0.2))
+    ref = render_disk(np.rint(t * 255).astype(np.uint8), **kw).astype(int)
+    out = render_disk(convert(t), **kw).astype(int)
+    assert ref[..., :3].max() > 100
+    assert abs(out - ref).max() <= 1
+
+
+def test_16bit_greyscale_image_is_not_clipped(tmp_path):
+    g = np.rint(_gradient_map()[..., 1] * 65535).astype(np.uint16)
+    Image.fromarray(g).save(tmp_path / "g16.png")
+    img = render_disk(tmp_path / "g16.png", view_direction="yz", size=64)
+    # Row value grows from north to south, mid-grey at the equator.
+    assert abs(int(img[32, 32, 0]) - 128) < 6
+    assert img[8, 32, 0] < 90 and img[56, 32, 0] > 165
+
+
+def test_prefilter_removes_aliasing_noise():
+    """A fine checkerboard seen from afar is uniform grey, not noise."""
+    y, x = np.indices((1024, 2048))
+    board = (((x + y) % 2) * 255).astype(np.uint8)
+    kw = dict(view_direction="yz", size=100, background="black")
+    centre = np.s_[30:70, 30:70]
+    assert render_disk(board, prefilter=False, **kw)[centre].std() > 20
+    smooth = render_disk(board, **kw)[centre]
+    assert smooth.std() < 3 and abs(smooth.mean() - 127.5) < 3
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.float32])
+@pytest.mark.parametrize("channels", [1, 2, 3, 4])
+def test_prefilter_keeps_shape_and_level(dtype, channels):
+    tex = np.full((512, 1024, channels), 200, dtype)
+    a = render_disk(tex, view_direction="yz", size=64)
+    b = render_disk(tex, view_direction="yz", size=64, prefilter=False)
+    assert a.shape == b.shape and abs(a.astype(int) - b).max() <= 1
+
+
+def test_prefilter_leaves_coarse_maps_alone():
+    t = np.random.default_rng(0).integers(0, 256, (64, 128, 3), np.uint8)
+    for distance in (None, 1.5):
+        kw = dict(view_direction="yz", size=128, distance=distance)
+        assert np.array_equal(render_disk(t, **kw),
+                              render_disk(t, prefilter=False, **kw))
+
+
+def test_prefilter_keeps_detail_for_a_near_camera():
+    """A close camera magnifies the centre, so the map is shrunk less."""
+    from implanet.render import _shrink
+    import implanet.render as r
+    seen = []
+    tex = np.zeros((1024, 2048, 3), np.uint8)
+    orig = r._shrink
+    try:
+        r._shrink = lambda t, w, h: seen.append(w) or orig(t, w, h)
+        for d in (None, 100.0, 1.25):
+            render_disk(tex, size=100, margin=1.0, distance=d)
+    finally:
+        r._shrink = orig
+    assert seen[0] == pytest.approx(100 * np.pi)
+    assert seen[1] == pytest.approx(seen[0], rel=0.02)
+    assert seen[2] == pytest.approx(3 * seen[0])         # sqrt(2.25/0.25)
+    assert _shrink(tex, 1e9, 1e9) is tex
+
+
+def test_flatmap_prefilter_when_shrinking():
+    from implanet import render_flatmap
+    y, x = np.indices((512, 1024))
+    board = (((x + y) % 2) * 255).astype(np.uint8)
+    kw = dict(output_size=(50, 100), return_array=True)
+    assert abs(render_flatmap(board, **kw).astype(int) - 127).max() <= 2
+    assert render_flatmap(board).size == (1024, 512)
+
+
+def test_registry_maps_skip_pillow_size_limit(tmp_path, monkeypatch):
+    """A catalogued map opens whatever its size; other files keep Pillow's
+    protection, and the global limit is restored."""
+    monkeypatch.setenv("IMPLANET_MAPS", str(tmp_path))
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)
+    big = Image.fromarray(np.full((100, 200, 3), 90, np.uint8))
+    big.save(tmp_path / "mars_viking_mdim21_1km.jpg")
+    big.save(tmp_path / "mine.jpg")
+    img = render_disk(tmp_path / "mars_viking_mdim21_1km.jpg", size=32)
+    assert img[16, 16, 0] == pytest.approx(90, abs=2)
+    assert Image.MAX_IMAGE_PIXELS == 1000
+    with pytest.raises(Image.DecompressionBombError):
+        render_disk(tmp_path / "mine.jpg", size=32)
+
+
+@pytest.mark.parametrize("mode", ["L", "RGB", "RGBA"])
+def test_prefilter_same_for_image_and_array(mode):
+    t = np.random.default_rng(1).integers(0, 256, (256, 512, 4), np.uint8)
+    im = Image.fromarray(t).convert(mode)
+    assert np.array_equal(render_disk(im, "yz", size=64),
+                          render_disk(np.asarray(im), "yz", size=64))

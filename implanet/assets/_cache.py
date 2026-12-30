@@ -123,7 +123,7 @@ def _human(n: Optional[int]) -> str:
 
 
 def download(url: str, dest: Path, *, expected_size: Optional[int] = None,
-             retries: int = 4, timeout: int = 120,
+             retries: int = 4, timeout: int = 30,
              quiet: bool = False) -> Path:
     """Download `url` to `dest` atomically; return `dest`.
 
